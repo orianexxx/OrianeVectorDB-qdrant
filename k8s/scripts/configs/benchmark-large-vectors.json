@@ -1,0 +1,19 @@
+{
+  "target_url": "http://localhost:6333",
+  "api_key": null,
+  "iterations": 1000000,
+  "concurrent_workers": 12,
+  "vector_size": 1536,
+  "collection_name": "benchmark_large_1536d",
+  "test_type": "search",
+  "batch_size": 100,
+  "timeout": 45,
+  "percentiles": [50.0, 90.0, 95.0, 99.0, 99.5, 99.9, 99.99],
+  "warmup_iterations": 5000,
+  "description": "Benchmark configuration for large 1536-dimensional vectors (OpenAI embeddings size)",
+  "expected_performance": {
+    "target_throughput_ops_per_sec": 800,
+    "target_p95_latency_ms": 25,
+    "target_p99_latency_ms": 50
+  }
+}

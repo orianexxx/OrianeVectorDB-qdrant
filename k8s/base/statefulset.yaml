@@ -1,0 +1,242 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+spec:
+  serviceName: qdrant-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: oriane-vectordb
+      component: qdrant
+  template:
+    metadata:
+      labels:
+        app: oriane-vectordb
+        component: qdrant
+        version: 0.9.9
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: qdrant-sa
+      securityContext:
+        # Pod-level security context
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # Additional security constraints
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroups: [1000]
+        fsGroupChangePolicy: "OnRootMismatch"
+      # Anti-affinity rules to ensure pods are distributed across nodes
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: app
+                operator: In
+                values:
+                - oriane-vectordb
+              - key: component
+                operator: In
+                values:
+                - qdrant
+            topologyKey: "kubernetes.io/hostname"
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - oriane-vectordb
+                - key: component
+                  operator: In
+                  values:
+                  - qdrant
+              topologyKey: "topology.kubernetes.io/zone"
+      containers:
+      - name: qdrant
+        image: qdrant/qdrant:v1.7.4
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 6333
+          protocol: TCP
+        - name: grpc
+          containerPort: 6334
+          protocol: TCP
+        - name: p2p
+          containerPort: 6335
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        # Container-level security context
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false  # Qdrant needs to write to some directories
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        # Resource requests and limits
+        resources:
+          requests:
+            memory: "4Gi"
+            cpu: "2"
+            ephemeral-storage: "10Gi"
+          limits:
+            memory: "4Gi"
+            cpu: "2"
+            ephemeral-storage: "20Gi"
+        # Environment variables from ConfigMap and Secrets
+        env:
+        - name: QDRANT__SERVICE__HOST
+          value: "0.0.0.0"
+        - name: QDRANT__SERVICE__HTTP_PORT
+          value: "6333"
+        - name: QDRANT__SERVICE__GRPC_PORT
+          value: "6334"
+        - name: QDRANT__CLUSTER__ENABLED
+          value: "true"
+        - name: QDRANT__CLUSTER__P2P__PORT
+          value: "6335"
+        - name: QDRANT__STORAGE__STORAGE_PATH
+          value: "/qdrant/storage"
+        - name: QDRANT__LOG_LEVEL
+          value: "INFO"
+        - name: QDRANT__SERVICE__ENABLE_CORS
+          value: "true"
+        # Get cluster authentication token from secret
+        - name: QDRANT__CLUSTER__AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: qdrant-secrets
+              key: cluster-auth-token
+        # Get node ID from pod metadata
+        - name: QDRANT__CLUSTER__NODE_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        # Volume mounts
+        volumeMounts:
+        - name: qdrant-storage
+          mountPath: /qdrant/storage
+        - name: qdrant-snapshots
+          mountPath: /qdrant/snapshots
+        - name: qdrant-temp
+          mountPath: /qdrant/temp
+        - name: config-volume
+          mountPath: /qdrant/config
+          readOnly: true
+        - name: tls-volume
+          mountPath: /qdrant/tls
+          readOnly: true
+        # Liveness probe
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 6333
+            scheme: HTTP
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          successThreshold: 1
+          failureThreshold: 3
+        # Readiness probe
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 6333
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+        # Startup probe for initial container startup
+        startupProbe:
+          httpGet:
+            path: /
+            port: 6333
+            scheme: HTTP
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          successThreshold: 1
+          failureThreshold: 30
+      # Volumes
+      volumes:
+      - name: config-volume
+        configMap:
+          name: qdrant-config
+          items:
+          - key: config.yaml
+            path: config.yaml
+      - name: tls-volume
+        secret:
+          secretName: qdrant-tls
+          defaultMode: 0400
+          items:
+          - key: tls.crt
+            path: tls.crt
+          - key: tls.key
+            path: tls.key
+          - key: ca.crt
+            path: ca.crt
+      - name: qdrant-temp
+        emptyDir:
+          sizeLimit: 10Gi
+      - name: qdrant-snapshots
+        emptyDir:
+          sizeLimit: 50Gi
+      # Init containers for setup
+      initContainers:
+      - name: init-permissions
+        image: busybox:1.35
+        command:
+        - sh
+        - -c
+        - |
+          chown -R 1000:1000 /qdrant/storage
+          chmod -R 755 /qdrant/storage
+        volumeMounts:
+        - name: qdrant-storage
+          mountPath: /qdrant/storage
+        securityContext:
+          runAsUser: 0
+  # Persistent Volume Claim templates
+  volumeClaimTemplates:
+  - metadata:
+      name: qdrant-storage
+      labels:
+        app: oriane-vectordb
+        component: qdrant
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: qdrant-fast-ssd
+      resources:
+        requests:
+          storage: 100Gi

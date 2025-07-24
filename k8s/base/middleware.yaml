@@ -1,0 +1,217 @@
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-rate-limit
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+spec:
+  rateLimit:
+    average: 1000
+    period: "1m"
+    burst: 200
+    sourceCriterion:
+      ipStrategy:
+        depth: 1
+        excludedIPs:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-grpc-rate-limit
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+    protocol: grpc
+spec:
+  rateLimit:
+    average: 500
+    period: "1m"
+    burst: 100
+    sourceCriterion:
+      ipStrategy:
+        depth: 1
+        excludedIPs:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-security-headers
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Proto: "https"
+    customResponseHeaders:
+      X-Frame-Options: "DENY"
+      X-Content-Type-Options: "nosniff"
+      X-XSS-Protection: "1; mode=block"
+      Referrer-Policy: "strict-origin-when-cross-origin"
+      Strict-Transport-Security: "max-age=31536000; includeSubDomains; preload"
+      Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: https:;"
+    hostsProxyHeaders:
+    - "X-Forwarded-Host"
+    - "X-Forwarded-For"
+    - "X-Forwarded-Proto"
+    - "X-Real-IP"
+    sslRedirect: true
+    sslForceHost: true
+    sslTemporaryRedirect: false
+
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-circuit-breaker
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+spec:
+  circuitBreaker:
+    expression: "NetworkErrorRatio() > 0.30 || ResponseCodeRatio(500, 600, 0, 600) > 0.25"
+    checkPeriod: "10s"
+    fallbackDuration: "30s"
+    recoveryDuration: "60s"
+
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-retry
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+spec:
+  retry:
+    attempts: 3
+    initialInterval: "100ms"
+
+---
+apiVersion: traefik.containo.us/v1alpha1
+kind: Middleware
+metadata:
+  name: qdrant-compress
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: middleware
+spec:
+  compress:
+    excludedContentTypes:
+    - "application/grpc"
+    - "application/grpc+proto"
+    minResponseBodyBytes: 1024
+
+---
+# NGINX-specific middleware using annotations approach
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qdrant-nginx-middleware
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: nginx-middleware
+data:
+  rate-limiting.conf: |
+    # Rate limiting configuration for million-request scale
+    limit_req_zone $binary_remote_addr zone=global:50m rate=1000r/m;
+    limit_req_zone $binary_remote_addr zone=api:50m rate=800r/m;
+    limit_req_zone $binary_remote_addr zone=grpc:50m rate=500r/m;
+    limit_req_zone $binary_remote_addr zone=metrics:10m rate=100r/m;
+    
+    # Connection limiting
+    limit_conn_zone $binary_remote_addr zone=conn_global:10m;
+    limit_conn_zone $server_name zone=conn_server:10m;
+    
+    # Rate limiting for different endpoints
+    location / {
+        limit_req zone=global burst=200 nodelay;
+        limit_req zone=api burst=150 nodelay;
+        limit_conn conn_global 200;
+        limit_conn conn_server 1000;
+    }
+    
+    location /collections {
+        limit_req zone=api burst=100 nodelay;
+        limit_conn conn_global 100;
+    }
+    
+    location /points {
+        limit_req zone=api burst=150 nodelay;
+        limit_conn conn_global 150;
+    }
+    
+    location /search {
+        limit_req zone=api burst=200 nodelay;
+        limit_conn conn_global 200;
+    }
+    
+    location /metrics {
+        limit_req zone=metrics burst=20 nodelay;
+        limit_conn conn_global 50;
+    }
+  
+  security.conf: |
+    # Security configuration
+    more_set_headers "X-Frame-Options: DENY";
+    more_set_headers "X-Content-Type-Options: nosniff";
+    more_set_headers "X-XSS-Protection: 1; mode=block";
+    more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+    more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload";
+    more_set_headers "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: https:;";
+    
+    # Hide server information
+    more_clear_headers "Server";
+    more_set_headers "Server: OrianeBD";
+  
+  performance.conf: |
+    # Performance optimizations
+    proxy_buffering on;
+    proxy_buffer_size 128k;
+    proxy_buffers 8 128k;
+    proxy_busy_buffers_size 256k;
+    proxy_temp_file_write_size 256k;
+    
+    # Timeouts
+    proxy_connect_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
+    
+    # Keep-alive
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    
+    # Compression
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1000;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_types
+        application/json
+        application/javascript
+        application/xml+rss
+        application/atom+xml
+        image/svg+xml
+        text/plain
+        text/css
+        text/xml
+        text/javascript
+        application/xml
+        application/xhtml+xml;

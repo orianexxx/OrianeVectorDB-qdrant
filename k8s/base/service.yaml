@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-service
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  selector:
+    app: oriane-vectordb
+    component: qdrant
+  ports:
+  - name: http
+    port: 6333
+    targetPort: http
+    protocol: TCP
+  - name: grpc
+    port: 6334
+    targetPort: grpc
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-headless
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+    service-type: headless
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    app: oriane-vectordb
+    component: qdrant
+  ports:
+  - name: http
+    port: 6333
+    targetPort: http
+    protocol: TCP
+  - name: grpc
+    port: 6334
+    targetPort: grpc
+    protocol: TCP
+  - name: p2p
+    port: 6335
+    targetPort: p2p
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+    protocol: TCP
+  publishNotReadyAddresses: true

@@ -1,0 +1,118 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: qdrant-role
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+  annotations:
+    security.oriane.io/principle: "least-privilege"
+    security.oriane.io/description: "Minimal permissions for Qdrant operations"
+rules:
+# Allow reading pods for cluster discovery and health checks
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+  resourceNames: []
+
+# Allow reading services for cluster configuration
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list"]
+  resourceNames: ["qdrant-headless", "qdrant"]
+
+# Allow reading endpoints for service discovery
+- apiGroups: [""]
+  resources: ["endpoints"]
+  verbs: ["get", "list", "watch"]
+  resourceNames: ["qdrant-headless"]
+
+# Allow reading configmaps for configuration updates
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch"]
+  resourceNames: ["qdrant-config"]
+
+# Allow reading secrets for authentication tokens and TLS certificates
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get", "list", "watch"]
+  resourceNames: ["qdrant-secrets", "qdrant-tls", "qdrant-sa-token"]
+
+# Allow creating events for logging and monitoring
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+
+# Allow reading own service account
+- apiGroups: [""]
+  resources: ["serviceaccounts"]
+  verbs: ["get"]
+  resourceNames: ["qdrant-sa"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: qdrant-rolebinding
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+  annotations:
+    security.oriane.io/bound-service-account: "qdrant-sa"
+    security.oriane.io/principle: "least-privilege"
+subjects:
+- kind: ServiceAccount
+  name: qdrant-sa
+  namespace: oriane-system
+roleRef:
+  kind: Role
+  name: qdrant-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Additional ClusterRole for cross-namespace service discovery (if needed)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: qdrant-cluster-discovery
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+  annotations:
+    security.oriane.io/principle: "least-privilege"
+    security.oriane.io/scope: "cluster-wide-discovery"
+rules:
+# Minimal cluster-wide permissions for service discovery
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["namespaces"]
+  verbs: ["get", "list"]
+  resourceNames: ["oriane-system"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: qdrant-cluster-discovery-binding
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+  annotations:
+    security.oriane.io/bound-service-account: "oriane-system/qdrant-sa"
+subjects:
+- kind: ServiceAccount
+  name: qdrant-sa
+  namespace: oriane-system
+roleRef:
+  kind: ClusterRole
+  name: qdrant-cluster-discovery
+  apiGroup: rbac.authorization.k8s.io

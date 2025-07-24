@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+spec:
+  replicas: 5
+  template:
+    spec:
+      containers:
+      - name: qdrant
+        # Enhanced resource requests for production
+        resources:
+          requests:
+            memory: "8Gi"
+            cpu: "4"
+            ephemeral-storage: "20Gi"
+          limits:
+            memory: "8Gi"
+            cpu: "4"
+            ephemeral-storage: "40Gi"
+        # Production environment variables
+        env:
+        - name: QDRANT__LOG_LEVEL
+          value: "INFO"
+        - name: QDRANT__CLUSTER__ENABLED
+          value: "true"  # Enable clustering for production
+        # Additional production-specific configurations
+        - name: QDRANT__SERVICE__MAX_REQUEST_SIZE_MB
+          value: "64"
+        - name: QDRANT__STORAGE__PERFORMANCE__MAX_OPTIMIZATION_THREADS
+          value: "4"
+      # Production-specific node affinity
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+          - matchExpressions:
+            - key: node-type
+              operator: In
+              values:
+              - production
+        preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+            - key: instance-type
+              operator: In
+              values:
+              - high-memory
+  volumeClaimTemplates:
+  - metadata:
+      name: qdrant-storage
+    spec:
+      storageClassName: qdrant-fast-ssd-encrypted  # Use encrypted storage for prod
+      resources:
+        requests:
+          storage: 200Gi  # Larger storage for production

@@ -1,0 +1,23 @@
+{
+  "target_url": "http://localhost:6333",
+  "api_key": null,
+  "iterations": 100000,
+  "concurrent_workers": 15,
+  "vector_size": 512,
+  "collection_name": "benchmark_mixed_workload",
+  "test_type": "mixed",
+  "batch_size": 50,
+  "timeout": 60,
+  "percentiles": [50.0, 90.0, 95.0, 99.0, 99.5, 99.9],
+  "warmup_iterations": 3000,
+  "description": "Mixed workload benchmark with 80% search and 20% write operations",
+  "expected_performance": {
+    "target_throughput_ops_per_sec": 1000,
+    "target_p95_latency_ms": 30,
+    "target_p99_latency_ms": 75
+  },
+  "workload_distribution": {
+    "search_percentage": 80,
+    "write_percentage": 20
+  }
+}

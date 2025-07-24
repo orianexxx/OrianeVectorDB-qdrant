@@ -1,0 +1,343 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-collections
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: init-job
+    version: 0.9.9
+  annotations:
+    description: "Initialize Qdrant collections with proper indexes"
+spec:
+  # Job will be retried up to 3 times if it fails
+  backoffLimit: 3
+  # Job will be cleaned up after 7 days
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app: oriane-vectordb
+        component: init-job
+        version: 0.9.9
+    spec:
+      restartPolicy: Never
+      serviceAccountName: qdrant-sa
+      securityContext:
+        runAsNonRoot: false
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+      - name: collections-init
+        image: python:3.11-slim
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+          echo "🚀 Starting collection initialization..."
+          
+          # Install dependencies
+          apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+          pip install --no-cache-dir qdrant-client python-dotenv
+          
+          # Wait for Qdrant service to be ready
+          echo "⏳ Waiting for Qdrant service to be ready..."
+          until curl -s http://qdrant.oriane-system.svc.cluster.local:6333/ > /dev/null 2>&1; do
+            echo "Waiting for Qdrant service..."
+            sleep 5
+          done
+          echo "✅ Qdrant service is ready!"
+          
+          # Create collections
+          echo "📦 Creating watched_frames collection..."
+          python3 /app/create.py /configs/watched_frames.json
+          
+          echo "📦 Creating user_images collection..."
+          python3 /app/create.py /configs/user_images.json
+          
+          echo "🎉 Collection initialization completed successfully!"
+        env:
+        # Qdrant connection settings for Kubernetes
+        - name: QDRANT_URL
+          value: "http://qdrant.oriane-system.svc.cluster.local:6333"
+        - name: QDRANT_KEY
+          valueFrom:
+            secretKeyRef:
+              name: qdrant-secrets
+              key: qdrant-api-key
+              optional: true
+        # Fallback to empty key if not set
+        - name: QDRANT_API_KEY
+          value: ""
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+            ephemeral-storage: "1Gi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "2Gi"
+        volumeMounts:
+        - name: create-script
+          mountPath: /app
+          readOnly: true
+        - name: collection-configs
+          mountPath: /configs
+          readOnly: true
+      volumes:
+      - name: create-script
+        configMap:
+          name: collections-scripts
+          defaultMode: 0755
+      - name: collection-configs
+        configMap:
+          name: collection-configs
+          defaultMode: 0644
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collections-scripts
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: init-job
+    version: 0.9.9
+data:
+  create.py: |
+    #!/usr/bin/env python3
+    """
+    A generic, configuration-driven script to create a Qdrant collection.
+    
+    This script reads all necessary parameters from a JSON configuration file,
+    making it reusable for any collection. It is idempotent and safe to run
+    multiple times. Adapted for Kubernetes services.
+    
+    Usage:
+        python create.py path/to/your_collection_config.json
+    """
+    
+    from __future__ import annotations
+    
+    import argparse
+    import json
+    import os
+    import sys
+    from pathlib import Path
+    import time
+    
+    from qdrant_client import QdrantClient, models
+    
+    # --- Helper Mappings from String to Qdrant Enum ---
+    
+    DISTANCE_MAP = {
+        "COSINE": models.Distance.COSINE,
+        "EUCLID": models.Distance.EUCLID,
+        "DOT": models.Distance.DOT,
+    }
+    
+    SCHEMA_TYPE_MAP = {
+        "KEYWORD": models.PayloadSchemaType.KEYWORD,
+        "INTEGER": models.PayloadSchemaType.INTEGER,
+        "FLOAT": models.PayloadSchemaType.FLOAT,
+        "GEO": models.PayloadSchemaType.GEO,
+        "TEXT": models.PayloadSchemaType.TEXT,
+        "BOOL": models.PayloadSchemaType.BOOL,
+        "DATETIME": models.PayloadSchemaType.DATETIME,
+    }
+    
+    
+    def wait_for_qdrant_ready(client, max_retries=30, delay=2):
+        """Wait for Qdrant to be ready with retries."""
+        for attempt in range(max_retries):
+            try:
+                client.get_collections()
+                print("✅ Qdrant connection verified.")
+                return True
+            except Exception as e:
+                print(f"⏳ Attempt {attempt + 1}/{max_retries}: Waiting for Qdrant... ({e})")
+                if attempt < max_retries - 1:
+                    time.sleep(delay)
+        return False
+    
+    
+    def create_collection_from_config(config_path: Path):
+        """
+        Connects to Qdrant and creates a collection based on a JSON config file.
+        Adapted for Kubernetes service discovery.
+        """
+        # --- 1. Load Configuration ---
+        print(f"📄 Loading configuration from: {config_path}")
+        try:
+            with open(config_path, "r") as f:
+                config = json.load(f)
+            collection_name = config["collection_name"]
+            vector_params = config["vector_params"]
+            payload_indexes = config.get("payload_indexes", [])
+        except (FileNotFoundError, KeyError, json.JSONDecodeError) as e:
+            sys.exit(f"❌ Error loading or parsing config file: {e}")
+    
+        # --- 2. Connect to Qdrant ---
+        # Use Kubernetes service discovery
+        qdrant_url = os.getenv("QDRANT_URL", "http://qdrant.oriane-system.svc.cluster.local:6333")
+        qdrant_key = os.getenv("QDRANT_KEY", os.getenv("QDRANT_API_KEY", ""))
+    
+        print(f"🔗 Connecting to Qdrant at {qdrant_url}...")
+        try:
+            # Create client with or without API key
+            if qdrant_key:
+                client = QdrantClient(url=qdrant_url, api_key=qdrant_key)
+            else:
+                client = QdrantClient(url=qdrant_url)
+            
+            # Wait for Qdrant to be ready
+            if not wait_for_qdrant_ready(client):
+                sys.exit("❌ Could not connect to Qdrant after multiple attempts")
+                
+        except Exception as e:
+            sys.exit(f"❌ Could not connect to Qdrant. Error: {e}")
+    
+        # --- 3. Create Collection (if it doesn't exist) ---
+        try:
+            existing_collections = [c.name for c in client.get_collections().collections]
+            if collection_name in existing_collections:
+                print(f"✅ Collection '{collection_name}' already exists.")
+            else:
+                print(f"➕ Creating collection '{collection_name}'...")
+                distance_enum = DISTANCE_MAP.get(vector_params["distance"].upper())
+                if not distance_enum:
+                    sys.exit(f"❌ Invalid distance metric: {vector_params['distance']}")
+    
+                client.create_collection(
+                    collection_name=collection_name,
+                    vectors_config=models.VectorParams(
+                        size=vector_params["size"],
+                        distance=distance_enum,
+                    ),
+                )
+                print("    Collection created successfully.")
+    
+        except Exception as e:
+            sys.exit(f"❌ An error occurred during collection creation: {e}")
+    
+        # --- 4. Create Payload Indexes (if they don't exist) ---
+        try:
+            info = client.get_collection(collection_name=collection_name)
+            existing_indexes = info.payload_schema.keys()
+    
+            for index_config in payload_indexes:
+                field_name = index_config["field_name"]
+                if field_name in existing_indexes:
+                    print(f"✅ Payload index for '{field_name}' already exists.")
+                    continue
+    
+                print(f"➕ Creating payload index for '{field_name}'...")
+                schema_type_enum = SCHEMA_TYPE_MAP.get(index_config["field_schema"].upper())
+                if not schema_type_enum:
+                    print(
+                        f"⚠️  Warning: Invalid schema type '{index_config['field_schema']}' for field '{field_name}'. Skipping."
+                    )
+                    continue
+    
+                client.create_payload_index(
+                    collection_name=collection_name,
+                    field_name=field_name,
+                    field_schema=schema_type_enum,
+                    wait=True,
+                )
+                print(f"    Index for '{field_name}' created.")
+        except Exception as e:
+            sys.exit(f"❌ An error occurred during payload index creation: {e}")
+    
+        # --- 5. Final Summary ---
+        print("\n─ Final Collection Summary ─")
+        final_info = client.get_collection(collection_name=collection_name)
+        print(f"  Name          : {collection_name}")
+        print(f"  Vector size   : {final_info.config.params.vectors.size}")
+        print(f"  Distance      : {final_info.config.params.vectors.distance}")
+        print(f"  Points count  : {final_info.points_count}")
+        print(f"  Payload indexes : {list(final_info.payload_schema.keys())}")
+        print("\n🎉 Process complete.")
+    
+    
+    if __name__ == "__main__":
+        parser = argparse.ArgumentParser(
+            description="Create a Qdrant collection from a JSON config file."
+        )
+        parser.add_argument(
+            "config_file",
+            type=Path,
+            help="Path to the JSON file defining the collection.",
+        )
+        args = parser.parse_args()
+    
+        if not args.config_file.is_file():
+            sys.exit(f"❌ Configuration file not found at: {args.config_file}")
+    
+        create_collection_from_config(args.config_file)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collection-configs
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: init-job
+    version: 0.9.9
+data:
+  watched_frames.json: |
+    {
+      "collection_name": "watched_frames",
+      "vector_params": {
+        "size": 512,
+        "distance": "Cosine"
+      },
+      "payload_indexes": [
+        {
+          "field_name": "id",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "platform",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "video_code",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "created_at",
+          "field_schema": "datetime"
+        }
+      ]
+    }
+  user_images.json: |
+    {
+      "collection_name": "user_images",
+      "vector_params": {
+        "size": 512,
+        "distance": "Cosine"
+      },
+      "payload_indexes": [
+        {
+          "field_name": "id",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "user_id",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "image_id",
+          "field_schema": "keyword"
+        },
+        {
+          "field_name": "created_at",
+          "field_schema": "datetime"
+        }
+      ]
+    }

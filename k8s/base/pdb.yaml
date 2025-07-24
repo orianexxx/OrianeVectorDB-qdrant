@@ -1,0 +1,15 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: qdrant-pdb
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: oriane-vectordb
+      component: qdrant

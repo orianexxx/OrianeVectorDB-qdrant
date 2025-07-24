@@ -20,8 +20,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from qdrant_client import QdrantClient, models
+import time
 
-load_dotenv("../../core/py/pipeline/.env")
+# Load .env file if available (for local development)
+try:
+    load_dotenv("../../core/py/pipeline/.env")
+except:
+    # In Kubernetes, environment variables are provided directly
+    pass
 
 # --- Helper Mappings from String to Qdrant Enum ---
 
@@ -30,6 +36,20 @@ DISTANCE_MAP = {
     "EUCLID": models.Distance.EUCLID,
     "DOT": models.Distance.DOT,
 }
+
+
+def wait_for_qdrant_ready(client, max_retries=30, delay=2):
+    """Wait for Qdrant to be ready with retries."""
+    for attempt in range(max_retries):
+        try:
+            client.get_collections()
+            print("✅ Qdrant connection verified.")
+            return True
+        except Exception as e:
+            print(f"⏳ Attempt {attempt + 1}/{max_retries}: Waiting for Qdrant... ({e})")
+            if attempt < max_retries - 1:
+                time.sleep(delay)
+    return False
 
 SCHEMA_TYPE_MAP = {
     "KEYWORD": models.PayloadSchemaType.KEYWORD,
@@ -58,17 +78,25 @@ def create_collection_from_config(config_path: Path):
         sys.exit(f"❌  Error loading or parsing config file: {e}")
 
     # --- 2. Connect to Qdrant ---
-    qdrant_url = os.getenv("QDRANT_URL")
-    qdrant_key = os.getenv("QDRANT_KEY")
+    # Support both local development and Kubernetes environments
+    qdrant_url = os.getenv("QDRANT_URL", "http://qdrant.oriane-system.svc.cluster.local:6333")
+    qdrant_key = os.getenv("QDRANT_KEY", os.getenv("QDRANT_API_KEY", ""))
 
-    if not qdrant_url or not qdrant_key:
-        sys.exit("❌  QDRANT_URL and QDRANT_KEY must be set in your .env file")
+    if not qdrant_url:
+        sys.exit("❌  QDRANT_URL must be set")
 
-    print(f"Connecting to Qdrant at {qdrant_url}...")
+    print(f"🔗 Connecting to Qdrant at {qdrant_url}...")
     try:
-        client = QdrantClient(url=qdrant_url, api_key=qdrant_key)
-        client.get_collections()
-        print("✅  Connection successful.")
+        # Create client with or without API key
+        if qdrant_key:
+            client = QdrantClient(url=qdrant_url, api_key=qdrant_key)
+        else:
+            client = QdrantClient(url=qdrant_url)
+        
+        # Wait for Qdrant to be ready with retries
+        if not wait_for_qdrant_ready(client):
+            sys.exit("❌  Could not connect to Qdrant after multiple attempts")
+            
     except Exception as e:
         sys.exit(f"❌  Could not connect to Qdrant. Error: {e}")
 

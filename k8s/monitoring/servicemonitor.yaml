@@ -1,0 +1,39 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: qdrant-servicemonitor
+  namespace: oriane-system
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+    monitoring: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: oriane-vectordb
+      component: qdrant
+  endpoints:
+  - port: metrics
+    interval: 30s
+    path: /metrics
+    scheme: http
+    scrapeTimeout: 10s
+    honorLabels: true
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: 'qdrant_.*'
+      action: keep
+    - sourceLabels: [__name__]
+      regex: 'go_.*|process_.*|promhttp_.*'
+      action: keep
+    - sourceLabels: [instance]
+      targetLabel: qdrant_instance
+      replacement: '${1}'
+    - sourceLabels: [pod]
+      targetLabel: qdrant_pod
+      replacement: '${1}'
+  namespaceSelector:
+    matchNames:
+    - oriane-system
+  jobLabel: qdrant-metrics

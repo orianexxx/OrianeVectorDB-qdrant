@@ -1,0 +1,54 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: qdrant-fast-ssd-encrypted
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    environment: prod
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  iops: "16000"  # Higher IOPS for production
+  throughput: "1000"  # Higher throughput for production
+  encrypted: "true"  # Encryption at rest for production
+  kmsKeyId: "alias/qdrant-production-key"  # Production KMS key
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: qdrant-fast-ssd-encrypted-gcp
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    environment: prod
+provisioner: kubernetes.io/gce-pd
+parameters:
+  type: pd-ssd
+  replication-type: regional-pd
+  zones: us-central1-a,us-central1-b,us-central1-c
+  disk-encryption-key: "projects/PROJECT_ID/locations/LOCATION/keyRings/RING_ID/cryptoKeys/KEY_ID"
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: qdrant-fast-ssd-encrypted-azure
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    environment: prod
+provisioner: disk.csi.azure.com
+parameters:
+  skuName: Premium_LRS
+  kind: managed
+  cachingmode: ReadOnly
+  diskEncryptionSetID: "/subscriptions/SUBSCRIPTION_ID/resourceGroups/RG_NAME/providers/Microsoft.Compute/diskEncryptionSets/DES_NAME"
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain

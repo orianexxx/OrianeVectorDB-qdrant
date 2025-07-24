@@ -1,2 +1,123 @@
 # OrianeVectorDB-qdrant
-Oriane's Vector DB with K8s and optional GPU configuration for scaling massive datasets
+
+Oriane's Vector DB with Kubernetes and optional GPU configuration for scaling massive datasets. A production-ready Qdrant vector database deployment with comprehensive monitoring, security, and high availability features.
+
+## Features
+
+- **High Availability**: Multi-replica StatefulSet with pod anti-affinity
+- **Scalability**: Horizontal Pod Autoscaler and performance tuning
+- **Security**: mTLS encryption, Pod Security Standards, and RBAC
+- **Monitoring**: Prometheus metrics with Grafana dashboards
+- **Persistence**: Fast SSD storage with automated backups
+- **Multi-Environment**: Development and production configurations
+- **GPU Support**: Optional GPU acceleration for vector operations
+
+## Quick Start
+
+### Prerequisites
+
+- Kubernetes cluster (1.24+)
+- kubectl configured
+- Helm (for monitoring stack)
+- At least 16GB RAM and 8 CPU cores across nodes
+
+### Deployment Options
+
+#### 1. Quick Development Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/your-org/OrianeVectorDB-qdrant.git
+cd OrianeVectorDB-qdrant
+
+# Deploy to development environment
+kubectl apply -k k8s/overlays/dev/
+
+# Access via port-forward
+kubectl port-forward -n oriane-dev svc/dev-qdrant-service 6333:6333
+```
+
+#### 2. Production Deployment
+
+```bash
+# Deploy to production environment
+kubectl apply -k k8s/overlays/prod/
+
+# Verify deployment
+kubectl get pods -n oriane-system -l app=oriane-vectordb
+```
+
+#### 3. Local Kind Cluster
+
+```bash
+# Setup local Kind cluster with optimized configuration
+./k8s/scripts/setup-kind.sh
+
+# Deploy and test
+./k8s/scripts/deploy-local.sh
+./k8s/scripts/test-qdrant.sh
+```
+
+### Access the Service
+
+- **REST API**: `http://your-cluster/api/v1/collections`
+- **gRPC API**: Port 6334
+- **Web UI**: `http://your-cluster/dashboard`
+- **Metrics**: `http://your-cluster/metrics`
+
+## Documentation
+
+- **[Deployment Guide](DEPLOYMENT.md)** - Complete deployment instructions
+- **[Scaling Guide](SCALING.md)** - Performance tuning and scaling
+- **[Troubleshooting](TROUBLESHOOTING.md)** - Common issues and solutions
+- **[Migration Guide](MIGRATION.md)** - Migration from Docker Compose
+- **[Monitoring](k8s/monitoring/README.md)** - Monitoring and alerting setup
+- **[Security](k8s/base/SECURITY.md)** - Security configuration details
+
+## Architecture
+
+```
+┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
+│   qdrant-0      │  │   qdrant-1      │  │   qdrant-2      │
+│   (Primary)     │  │   (Replica)     │  │   (Replica)     │
+└─────────────────┘  └─────────────────┘  └─────────────────┘
+         │                     │                     │
+         └─────────────────────┼─────────────────────┘
+                               │
+                    ┌─────────────────┐
+                    │   Load Balancer │
+                    │   (Service)     │
+                    └─────────────────┘
+                               │
+                    ┌─────────────────┐
+                    │   Ingress       │
+                    │   (SSL/TLS)     │
+                    └─────────────────┘
+```
+
+## Performance
+
+**Expected Performance (3-node cluster)**:
+- **Search**: 5000+ ops/sec (1536d vectors)
+- **Insert**: 2000+ ops/sec with batching
+- **P95 Latency**: <20ms for search operations
+- **Storage**: Up to 10M+ vectors per node
+
+## Quick Commands
+
+```bash
+# Scale deployment
+kubectl scale statefulset qdrant -n oriane-system --replicas=5
+
+# Check cluster status
+kubectl exec -n oriane-system qdrant-0 -- curl -s localhost:6333/cluster
+
+# View logs
+kubectl logs -n oriane-system -l app=oriane-vectordb -f
+
+# Backup data
+./k8s/scripts/backup-qdrant.sh --bucket my-backups
+
+# Run performance tests
+./k8s/scripts/run-performance-tests.sh --type benchmark
+```
