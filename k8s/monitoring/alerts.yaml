@@ -2,12 +2,13 @@ apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: qdrant-alerts
-  namespace: oriane-system
+  namespace: monitoring
   labels:
     app: oriane-vectordb
     component: qdrant
     version: 0.9.9
     monitoring: prometheus
+    release: prometheus
 spec:
   groups:
   - name: qdrant.availability

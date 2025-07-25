@@ -19,7 +19,7 @@
     },
     {
       "field_name": "created_at",
-      "field_schema": "datetime"
+      "field_schema": "integer"
     }
   ],
   "payload_data": [

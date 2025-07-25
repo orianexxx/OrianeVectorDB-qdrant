@@ -14,7 +14,7 @@ NC='\033[0m' # No Color
 
 # Configuration
 CLUSTER_NAME="oriane-vectordb-cluster"
-NAMESPACE="oriane-dev"
+NAMESPACE="oriane-system"
 QDRANT_HOST="localhost"
 QDRANT_PORT="6333"
 QDRANT_GRPC_PORT="6334"

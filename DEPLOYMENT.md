@@ -379,37 +379,7 @@ volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
 ```
 
-#### Google Cloud Persistent Disk
 
-```yaml
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: qdrant-fast-ssd
-provisioner: pd.csi.storage.gke.io
-parameters:
-  type: pd-ssd
-  provisioned-iops-on-create: "3000"
-  disk-encryption-key: projects/PROJECT_ID/locations/LOCATION/keyRings/RING_ID/cryptoKeys/KEY_ID
-volumeBindingMode: WaitForFirstConsumer
-allowVolumeExpansion: true
-```
-
-#### Azure Disk
-
-```yaml
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: qdrant-fast-ssd
-provisioner: disk.csi.azure.com
-parameters:
-  skuName: Premium_LRS
-  cachingmode: ReadOnly
-  diskEncryptionSetID: /subscriptions/SUB_ID/resourceGroups/RG/providers/Microsoft.Compute/diskEncryptionSets/DES_NAME
-volumeBindingMode: WaitForFirstConsumer
-allowVolumeExpansion: true
-```
 
 ### Volume Expansion
 

@@ -2,7 +2,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: qdrant-role
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: qdrant
@@ -57,7 +57,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: qdrant-rolebinding
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: qdrant
@@ -68,7 +68,7 @@ metadata:
 subjects:
 - kind: ServiceAccount
   name: qdrant-sa
-  namespace: oriane-system
+  namespace: qdrant-prod
 roleRef:
   kind: Role
   name: qdrant-role
@@ -95,7 +95,7 @@ rules:
 - apiGroups: [""]
   resources: ["namespaces"]
   verbs: ["get", "list"]
-  resourceNames: ["oriane-system"]
+  resourceNames: ["qdrant-prod"]
 
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -107,11 +107,11 @@ metadata:
     component: qdrant
     version: 0.9.9
   annotations:
-    security.oriane.io/bound-service-account: "oriane-system/qdrant-sa"
+    security.oriane.io/bound-service-account: "qdrant-prod/qdrant-sa"
 subjects:
 - kind: ServiceAccount
   name: qdrant-sa
-  namespace: oriane-system
+  namespace: qdrant-prod
 roleRef:
   kind: ClusterRole
   name: qdrant-cluster-discovery

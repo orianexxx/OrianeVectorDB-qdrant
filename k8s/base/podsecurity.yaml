@@ -107,14 +107,14 @@ roleRef:
 subjects:
 - kind: ServiceAccount
   name: qdrant-sa
-  namespace: oriane-system
+  namespace: qdrant-prod
 
 ---
 # Namespace-level Pod Security Standards (for Kubernetes 1.23+)
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: oriane-system
+  name: qdrant-prod
   labels:
     app: oriane-vectordb
     # Pod Security Standards labels

@@ -2,7 +2,7 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: qdrant-tls
-  namespace: oriane-system
+  namespace: qdrant-prod
 spec:
   secretName: qdrant-tls-secret
   dnsNames:
@@ -17,7 +17,7 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: qdrant-grpc-tls
-  namespace: oriane-system
+  namespace: qdrant-prod
 spec:
   secretName: qdrant-grpc-tls-secret
   dnsNames:

@@ -1,11 +1,12 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: qdrant-config
-  namespace: oriane-system
+  name: prod-qdrant-config
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: qdrant
+    environment: prod
     version: 0.9.9
 data:
   # Qdrant service configuration
@@ -17,24 +18,12 @@ data:
       http_port: 6333
       grpc_port: 6334
       enable_cors: true
+      metrics: true
       
     cluster:
       enabled: true
-      node_id: null
-      consensus:
-        tick_period_ms: 100
-        bootstrap_timeout_sec: 100
       p2p:
         port: 6335
-        connection_pool_size: 10
-      # mTLS configuration for secure inter-node communication
-      tls:
-        enabled: true
-        cert_file: /qdrant/tls/tls.crt
-        key_file: /qdrant/tls/tls.key
-        ca_file: /qdrant/tls/ca.crt
-        # Require client certificates for mutual authentication
-        client_auth_required: true
         
     storage:
       storage_path: /qdrant/storage
@@ -44,32 +33,18 @@ data:
       wal:
         wal_capacity_mb: 32
         wal_segments_ahead: 0
-      performance:
-        max_search_threads: 0
-        max_optimization_threads: 0
-      hnsw_index:
-        m: 16
-        ef_construct: 100
-        full_scan_threshold: 10000
-        max_indexing_threads: 0
       optimizers:
         deleted_threshold: 0.2
         vacuum_min_vector_number: 1000
         default_segment_number: 0
-        max_segment_size: null
-        memmap_threshold: null
         indexing_threshold: 20000
         flush_interval_sec: 5
-        max_optimization_threads: 1
         
     telemetry:
       disabled: false
-      
-    # Prometheus metrics configuration
-    metrics:
-      enable: true
-      port: 9090
-      path: "/metrics"
+    
+    web_ui:
+      enabled: true
       
   # Application specific configuration
   app.env: |

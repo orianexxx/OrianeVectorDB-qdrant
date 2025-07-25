@@ -22,6 +22,9 @@ resources:
   - serviceaccount.yaml
   - rbac.yaml
   - podsecurity.yaml
+  # AWS resources
+  - aws-security-group.yaml
+  - health-check.yaml
   - ../monitoring
 
 labels:

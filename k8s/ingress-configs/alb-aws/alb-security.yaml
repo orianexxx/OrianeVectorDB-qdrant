@@ -1,0 +1,120 @@
+# This file contains references for ALB security configurations
+# These should be created via Terraform, CloudFormation, or AWS CLI
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alb-security-config
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: alb-security
+    environment: prod
+data:
+  # Security Group Configuration (Reference)
+  security-group-rules: |
+    # ALB Security Group Rules
+    # Inbound Rules:
+    - Type: HTTP, Port: 80, Source: 0.0.0.0/0 (Allow HTTP from anywhere for redirect)
+    - Type: HTTPS, Port: 443, Source: 0.0.0.0/0 (Allow HTTPS from anywhere)
+    
+    # Outbound Rules:
+    - Type: HTTP, Port: 6333, Destination: <EKS-Worker-SG> (To Qdrant HTTP)
+    - Type: Custom TCP, Port: 6334, Destination: <EKS-Worker-SG> (To Qdrant gRPC)
+    
+    # EKS Worker Node Security Group Rules
+    # Inbound Rules (add these):
+    - Type: HTTP, Port: 6333, Source: <ALB-SG> (From ALB to Qdrant HTTP)
+    - Type: Custom TCP, Port: 6334, Source: <ALB-SG> (From ALB to Qdrant gRPC)
+
+  # WAF Configuration (Reference)
+  waf-rules: |
+    # AWS WAF v2 Web ACL Configuration
+    # Rate limiting rules:
+    - Name: RateLimitRule
+      Priority: 10
+      Statement:
+        RateBasedStatement:
+          Limit: 2000
+          AggregateKeyType: IP
+      Action: Block
+    
+    # Geographic restrictions (optional):
+    - Name: GeoBlockRule
+      Priority: 20
+      Statement:
+        GeoMatchStatement:
+          CountryCodes: ['CN', 'RU', 'KP']
+      Action: Block
+    
+    # Common attack patterns:
+    - Name: CommonAttackRule
+      Priority: 30
+      Statement:
+        ManagedRuleGroupStatement:
+          VendorName: AWS
+          Name: AWSManagedRulesCommonRuleSet
+      Action: Block
+
+  # SSL/TLS Certificate Requirements
+  certificate-config: |
+    # ACM Certificate Configuration
+    # Domain Names:
+    - qdrant.db.admin.oriane.xyz
+    - api.qdrant.db.admin.oriane.xyz
+    - grpc.qdrant.db.admin.oriane.xyz
+    - *.qdrant.db.admin.oriane.xyz (wildcard for future subdomains)
+    
+    # Validation Method: DNS validation recommended
+    # Certificate Authority: Amazon (recommended) or external CA
+
+  # CloudWatch Logging Configuration
+  logging-config: |
+    # ALB Access Logs
+    S3Bucket: oriane-alb-logs
+    Prefix: qdrant-prod/
+    
+    # CloudWatch Metrics
+    - TargetResponseTime
+    - RequestCount
+    - HTTPCode_Target_2XX_Count
+    - HTTPCode_Target_4XX_Count
+    - HTTPCode_Target_5XX_Count
+    - UnHealthyHostCount
+    - HealthyHostCount
+
+---
+# ALB Target Group Health Check Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alb-healthcheck-config
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: alb-healthcheck
+data:
+  http-healthcheck: |
+    # Health Check for HTTP endpoints
+    Protocol: HTTP
+    Port: 6333
+    Path: /
+    HealthCheckGracePeriodSeconds: 300
+    HealthCheckIntervalSeconds: 15
+    HealthCheckTimeoutSeconds: 5
+    HealthyThresholdCount: 2
+    UnhealthyThresholdCount: 3
+    Matcher: 200
+    
+  grpc-healthcheck: |
+    # Health Check for gRPC endpoints
+    # Note: ALB health checks for gRPC targets use HTTP health checks
+    # The gRPC service should expose an HTTP health endpoint
+    Protocol: HTTP
+    Port: 6333  # Use HTTP port for health checks
+    Path: /health
+    HealthCheckIntervalSeconds: 30
+    HealthCheckTimeoutSeconds: 5
+    HealthyThresholdCount: 2
+    UnhealthyThresholdCount: 3
+    Matcher: 200

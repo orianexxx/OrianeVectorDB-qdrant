@@ -3,7 +3,7 @@ kind: Kustomization
 
 metadata:
   name: qdrant-monitoring
-  namespace: oriane-system
+  namespace: qdrant-prod
 
 resources:
 - servicemonitor.yaml
@@ -16,4 +16,4 @@ labels:
     version: "0.9.9"
     monitoring: prometheus
 
-namespace: oriane-system
+namespace: qdrant-prod

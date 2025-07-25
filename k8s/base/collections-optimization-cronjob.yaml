@@ -2,7 +2,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: qdrant-collections-optimization
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: optimization-cronjob
@@ -55,7 +55,7 @@ spec:
               
               # Wait for Qdrant service to be ready
               echo "⏳ Waiting for Qdrant service to be ready..."
-              until curl -s http://qdrant.oriane-system.svc.cluster.local:6333/ > /dev/null 2>&1; do
+              until curl -s http://qdrant.qdrant-prod.svc.cluster.local:6333/ > /dev/null 2>&1; do
                 echo "Waiting for Qdrant service..."
                 sleep 5
               done
@@ -68,7 +68,7 @@ spec:
             env:
             # Qdrant connection settings for Kubernetes
             - name: QDRANT_URL
-              value: "http://qdrant.oriane-system.svc.cluster.local:6333"
+              value: "http://qdrant.qdrant-prod.svc.cluster.local:6333"
             - name: QDRANT_KEY
               valueFrom:
                 secretKeyRef:
@@ -106,7 +106,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: collections-optimization-scripts
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: optimization-cronjob
@@ -215,7 +215,7 @@ data:
         print(f"🚀 Starting Qdrant collections optimization at {datetime.now()}")
         
         # --- 1. Connect to Qdrant ---
-        qdrant_url = os.getenv("QDRANT_URL", "http://qdrant.oriane-system.svc.cluster.local:6333")
+        qdrant_url = os.getenv("QDRANT_URL", "http://qdrant.qdrant-prod.svc.cluster.local:6333")
         qdrant_key = os.getenv("QDRANT_KEY", os.getenv("QDRANT_API_KEY", ""))
         
         # Get optimization settings from environment

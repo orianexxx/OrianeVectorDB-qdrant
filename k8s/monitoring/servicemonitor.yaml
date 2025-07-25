@@ -2,12 +2,13 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: qdrant-servicemonitor
-  namespace: oriane-system
+  namespace: monitoring
   labels:
     app: oriane-vectordb
     component: qdrant
     version: 0.9.9
     monitoring: prometheus
+    release: prometheus
 spec:
   selector:
     matchLabels:
@@ -35,5 +36,5 @@ spec:
       replacement: '${1}'
   namespaceSelector:
     matchNames:
-    - oriane-system
+    - qdrant-prod
   jobLabel: qdrant-metrics

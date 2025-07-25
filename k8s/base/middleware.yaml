@@ -2,7 +2,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-rate-limit
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -24,7 +24,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-grpc-rate-limit
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -47,7 +47,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-security-headers
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -76,7 +76,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-circuit-breaker
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -92,7 +92,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-retry
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -106,7 +106,7 @@ apiVersion: traefik.containo.us/v1alpha1
 kind: Middleware
 metadata:
   name: qdrant-compress
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: middleware
@@ -123,7 +123,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: qdrant-nginx-middleware
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: nginx-middleware

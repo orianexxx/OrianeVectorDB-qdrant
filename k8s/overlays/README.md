@@ -100,12 +100,10 @@ kubectl get all -n oriane-system -l app=oriane-vectordb
 
 ### Storage Classes
 
-The production overlay includes encrypted storage classes for multiple cloud providers:
+The production overlay includes encrypted storage class for AWS:
 - AWS: `qdrant-fast-ssd-encrypted`
-- GCP: `qdrant-fast-ssd-encrypted-gcp`
-- Azure: `qdrant-fast-ssd-encrypted-azure`
 
-Update the KMS key IDs and encryption settings according to your cloud provider configuration.
+Update the KMS key ID and encryption settings according to your AWS configuration.
 
 ## Best Practices
 

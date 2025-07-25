@@ -1,23 +1,6 @@
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-  name: qdrant-fast-ssd
-  labels:
-    app: oriane-vectordb
-    component: qdrant
-    version: 0.9.9
-provisioner: kubernetes.io/gce-pd
-parameters:
-  type: pd-ssd
-  replication-type: regional-pd
-  zones: us-central1-a,us-central1-b,us-central1-c
-volumeBindingMode: WaitForFirstConsumer
-allowVolumeExpansion: true
-reclaimPolicy: Retain
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
   name: qdrant-fast-ssd-aws
   labels:
     app: oriane-vectordb
@@ -29,23 +12,6 @@ parameters:
   iops: "3000"
   throughput: "125"
   encrypted: "true"
-volumeBindingMode: WaitForFirstConsumer
-allowVolumeExpansion: true
-reclaimPolicy: Retain
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: qdrant-fast-ssd-azure
-  labels:
-    app: oriane-vectordb
-    component: qdrant
-    version: 0.9.9
-provisioner: disk.csi.azure.com
-parameters:
-  skuName: Premium_LRS
-  kind: managed
-  cachingmode: ReadOnly
 volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
 reclaimPolicy: Retain

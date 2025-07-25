@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: qdrant
-  namespace: oriane-system
+  namespace: qdrant-prod
   labels:
     app: oriane-vectordb
     component: qdrant
@@ -27,7 +27,7 @@ spec:
         version: 0.9.9
       annotations:
         prometheus.io/scrape: "true"
-        prometheus.io/port: "9090"
+        prometheus.io/port: "6333"
         prometheus.io/path: "/metrics"
     spec:
       serviceAccountName: qdrant-sa
@@ -73,7 +73,7 @@ spec:
               topologyKey: "topology.kubernetes.io/zone"
       containers:
       - name: qdrant
-        image: qdrant/qdrant:v1.7.4
+        image: qdrant/qdrant:v1.15.1
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
@@ -84,9 +84,6 @@ spec:
           protocol: TCP
         - name: p2p
           containerPort: 6335
-          protocol: TCP
-        - name: metrics
-          containerPort: 9090
           protocol: TCP
         # Container-level security context
         securityContext:
@@ -190,7 +187,7 @@ spec:
       volumes:
       - name: config-volume
         configMap:
-          name: qdrant-config
+          name: prod-qdrant-config
           items:
           - key: config.yaml
             path: config.yaml
@@ -211,21 +208,8 @@ spec:
       - name: qdrant-snapshots
         emptyDir:
           sizeLimit: 50Gi
-      # Init containers for setup
-      initContainers:
-      - name: init-permissions
-        image: busybox:1.35
-        command:
-        - sh
-        - -c
-        - |
-          chown -R 1000:1000 /qdrant/storage
-          chmod -R 755 /qdrant/storage
-        volumeMounts:
-        - name: qdrant-storage
-          mountPath: /qdrant/storage
-        securityContext:
-          runAsUser: 0
+      # Note: Init container removed to comply with Pod Security Standards
+      # fsGroup in podSpec handles volume permissions automatically
   # Persistent Volume Claim templates
   volumeClaimTemplates:
   - metadata:
@@ -236,7 +220,7 @@ spec:
     spec:
       accessModes:
       - ReadWriteOnce
-      storageClassName: qdrant-fast-ssd
+      storageClassName: qdrant-fast-ssd-aws
       resources:
         requests:
           storage: 100Gi

@@ -8,15 +8,15 @@ spec:
     spec:
       containers:
       - name: qdrant
-        # Enhanced resource requests for production
+        # Production resource requests as specified: 4Gi RAM and 2 CPU per pod
         resources:
           requests:
-            memory: "8Gi"
-            cpu: "4"
+            memory: "4Gi"
+            cpu: "2"
             ephemeral-storage: "20Gi"
           limits:
-            memory: "8Gi"
-            cpu: "4"
+            memory: "4Gi"
+            cpu: "2"
             ephemeral-storage: "40Gi"
         # Production environment variables
         env:
@@ -27,30 +27,60 @@ spec:
         # Additional production-specific configurations
         - name: QDRANT__SERVICE__MAX_REQUEST_SIZE_MB
           value: "64"
-        - name: QDRANT__STORAGE__PERFORMANCE__MAX_OPTIMIZATION_THREADS
-          value: "4"
-      # Production-specific node affinity
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-          - matchExpressions:
-            - key: node-type
-              operator: In
-              values:
-              - production
-        preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 100
-          preference:
-            matchExpressions:
-            - key: instance-type
-              operator: In
-              values:
-              - high-memory
+      # Enhanced anti-affinity rules for cross-AZ distribution
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - oriane-vectordb
+                - key: component
+                  operator: In
+                  values:
+                  - qdrant
+              topologyKey: "kubernetes.io/hostname"  # Prefer different nodes but allow same node
+          - weight: 50
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - oriane-vectordb
+                - key: component
+                  operator: In
+                  values:
+                  - qdrant
+              topologyKey: "topology.kubernetes.io/zone"  # Prefer different zones but allow same zone
+        # Production-specific node affinity
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: workload
+                operator: In
+                values:
+                - vectordb
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: memory
+                operator: In
+                values:
+                - high
   volumeClaimTemplates:
   - metadata:
       name: qdrant-storage
     spec:
-      storageClassName: qdrant-fast-ssd-encrypted  # Use encrypted storage for prod
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: qdrant-fast-ssd-encrypted  # Use AWS encrypted storage class
       resources:
         requests:
           storage: 200Gi  # Larger storage for production

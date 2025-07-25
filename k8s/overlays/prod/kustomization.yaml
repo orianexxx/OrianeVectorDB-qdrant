@@ -4,17 +4,37 @@ kind: Kustomization
 namePrefix: prod-
 nameSuffix: ""
 
-namespace: oriane-system
+namespace: qdrant-prod
 
 resources:
   - ../../base
   - storageclass-patch.yaml
+  - networkpolicy-patch.yaml
 
 patches:
+  # Namespace patch for privileged pod security
+  - path: namespace-patch.yaml
+    target:
+      kind: Namespace
+      name: qdrant-prod
+  
+  # StatefulSet patch for production specifications
   - path: statefulset-patch.yaml
     target:
       kind: StatefulSet
       name: qdrant
+  
+  # PodDisruptionBudget patch for minAvailable: 3
+  - path: pdb-patch.yaml
+    target:
+      kind: PodDisruptionBudget
+      name: qdrant-pdb
+  
+  # HorizontalPodAutoscaler patch for production scaling
+  - path: hpa-patch.yaml
+    target:
+      kind: HorizontalPodAutoscaler
+      name: qdrant-hpa
 
 labels:
   - pairs:
