@@ -12,22 +12,25 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: oriane-vectordb
-      component: qdrant
+      app: qdrant
+      component: database
   endpoints:
-  - port: metrics
+  - port: http
     interval: 30s
     path: /metrics
     scheme: http
     scrapeTimeout: 10s
     honorLabels: true
     metricRelabelings:
+    # Keep Qdrant-specific metrics
     - sourceLabels: [__name__]
-      regex: 'qdrant_.*'
+      regex: 'collections_.*|memory_.*|app_.*|cluster_.*'
       action: keep
+    # Keep standard Go and process metrics
     - sourceLabels: [__name__]
       regex: 'go_.*|process_.*|promhttp_.*'
       action: keep
+    # Add custom labels for better identification
     - sourceLabels: [instance]
       targetLabel: qdrant_instance
       replacement: '${1}'

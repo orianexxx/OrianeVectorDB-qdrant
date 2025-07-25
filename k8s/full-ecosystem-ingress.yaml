@@ -1,0 +1,121 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: full-ecosystem-ingress
+  namespace: qdrant-prod
+  labels:
+    app: qdrant
+    component: full-ecosystem
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/load-balancer-name: qdrant-full-ecosystem-alb
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-port: "6333"
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    # Enable CORS for cross-namespace access
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+spec:
+  rules:
+  - http:
+      paths:
+      # Qdrant Dashboard
+      - path: /dashboard
+        pathType: Prefix
+        backend:
+          service:
+            name: qdrant-service
+            port:
+              number: 6333
+      
+      # Qdrant Metrics
+      - path: /metrics
+        pathType: Prefix  
+        backend:
+          service:
+            name: qdrant-service
+            port:
+              number: 6333
+      
+      # Grafana Dashboard (via proxy service)
+      - path: /grafana
+        pathType: Prefix
+        backend:
+          service:
+            name: grafana-proxy
+            port:
+              number: 80
+      
+      # Prometheus UI (via proxy service)  
+      - path: /prometheus
+        pathType: Prefix
+        backend:
+          service:
+            name: prometheus-proxy
+            port:
+              number: 9090
+      
+      # Default Qdrant API (keep this last for proper routing)
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: qdrant-service
+            port:
+              number: 6333
+---
+# Grafana proxy service with manual endpoints
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-proxy
+  namespace: qdrant-prod
+  labels:
+    app: grafana
+    component: proxy
+spec:
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: grafana-proxy
+  namespace: qdrant-prod
+subsets:
+- addresses:
+  - ip: 10.0.21.19  # Grafana pod IP
+  ports:
+  - port: 3000
+    protocol: TCP
+---
+# Prometheus proxy service with manual endpoints
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-proxy
+  namespace: qdrant-prod
+  labels:
+    app: prometheus
+    component: proxy
+spec:
+  ports:
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: prometheus-proxy
+  namespace: qdrant-prod
+subsets:
+- addresses:
+  - ip: 10.0.0.245  # Prometheus pod IP
+  ports:
+  - port: 9090
+    protocol: TCP
