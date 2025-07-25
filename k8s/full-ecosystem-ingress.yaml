@@ -11,11 +11,12 @@ metadata:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
-    alb.ingress.kubernetes.io/load-balancer-name: qdrant-full-ecosystem-alb
+    # Use ALB group to consolidate with monitoring ingress
+    alb.ingress.kubernetes.io/group.name: qdrant-ecosystem
+    alb.ingress.kubernetes.io/group.order: "1"
     alb.ingress.kubernetes.io/healthcheck-path: /
     alb.ingress.kubernetes.io/healthcheck-port: "6333"
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
-    # Enable CORS for cross-namespace access
     alb.ingress.kubernetes.io/backend-protocol: HTTP
 spec:
   rules:
@@ -38,24 +39,6 @@ spec:
             name: qdrant-service
             port:
               number: 6333
-      
-      # Grafana Dashboard (via proxy service)
-      - path: /grafana
-        pathType: Prefix
-        backend:
-          service:
-            name: grafana-proxy
-            port:
-              number: 80
-      
-      # Prometheus UI (via proxy service)  
-      - path: /prometheus
-        pathType: Prefix
-        backend:
-          service:
-            name: prometheus-proxy
-            port:
-              number: 9090
       
       # Default Qdrant API (keep this last for proper routing)
       - path: /
