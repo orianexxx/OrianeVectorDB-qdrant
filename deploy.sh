@@ -19,13 +19,13 @@
 set -euo pipefail
 IFS=$'\n\t'
 
+readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 ########################################
 #               Globals                #
 ########################################
-# This script is kept for backward compatibility and delegates to deploy-prod.sh
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$SCRIPT_DIR/deploy-prod.sh" "$@"
-OVERLAY_PATH="${REPO_ROOT}/k8s/overlays/prod"
+SCRIPT_DIR="${REPO_ROOT}"
+OVERLAY_PATH="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}"
 NAMESPACE="${QDRANT_NAMESPACE:-qdrant-prod}"
 CERT_NAMESPACE="cert-manager"
 CERT_NAME="${CERT_NAME:-qdrant-tls}"
@@ -78,15 +78,16 @@ cmd_exists() { command -v "$1" >/dev/null 2>&1; }
 ########################################
 #           Helper functions           #
 ########################################
-source_env_files() {
-  for f in .env .env.eks .env.k8s; do
-    if [[ -f "$REPO_ROOT/$f" ]]; then
-      # shellcheck disable=SC1090
-      source "$REPO_ROOT/$f"
-      log ok "Loaded environment file $f"
-    fi
-  done
-}
+# Removed source_env_files as per previous step.
+# source_env_files() {
+#   for f in .env .env.eks .env.k8s; do
+#     if [[ -f "$REPO_ROOT/$f" ]]; then
+#       # shellcheck disable=SC1090
+#       source "$REPO_ROOT/$f"
+#       log ok "Loaded environment file $f"
+#     # fi
+#   done
+# }
 
 dependency_checks() {
   log info "Checking dependencies…"
@@ -122,10 +123,10 @@ apply_manifests() {
 ensure_issuer_certificate() {
   log info "Ensuring ClusterIssuer $ISSUER_NAME & Certificate $CERT_NAME exist…"
   if ! kubectl get clusterissuer "$ISSUER_NAME" >/dev/null 2>&1; then
-    run_cmd kubectl apply -f "${REPO_ROOT}/k8s/base/cluster-issuer.yaml"
+    run_cmd kubectl apply -f "${REPO_ROOT}/.deploy/k8s/base/cluster-issuer.yaml"
   fi
   if ! kubectl get certificate "$CERT_NAME" -n "$CERT_NAMESPACE" >/dev/null 2>&1; then
-    run_cmd kubectl apply -f "${REPO_ROOT}/k8s/base/certificate.yaml"
+    run_cmd kubectl apply -f "${REPO_ROOT}/.deploy/k8s/base/certificate.yaml"
   fi
   log info "Waiting for Certificate to be Ready…"
   kubectl wait --for=condition=Ready "certificate/$CERT_NAME" -n "$CERT_NAMESPACE" --timeout=300s
@@ -184,7 +185,6 @@ trap cleanup EXIT
 ########################################
 main() {
   log info "🚀 Starting production deployment (namespace: $NAMESPACE)"
-  source_env_files
   dependency_checks
   apply_manifests "$@"
   ensure_issuer_certificate
@@ -194,4 +194,3 @@ main() {
 }
 
 main "$@"
-
