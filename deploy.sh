@@ -185,6 +185,11 @@ trap cleanup EXIT
 ########################################
 main() {
   log info "🚀 Starting production deployment (namespace: $NAMESPACE)"
+  # Create namespace if it doesn't exist
+  if ! kubectl get namespace "$NAMESPACE" &> /dev/null; then
+    log info "Creating namespace $NAMESPACE…"
+    run_cmd kubectl create namespace "$NAMESPACE"
+  fi
   dependency_checks
   apply_manifests "$@"
   ensure_issuer_certificate

@@ -10,7 +10,7 @@ spec:
   - "api.qdrant.db.admin.oriane.xyz"
   - "grpc.qdrant.db.admin.oriane.xyz"
   issuerRef:
-    name: letsencrypt-prod
+    name: dev-letsencrypt-prod
     kind: ClusterIssuer
 ---
 apiVersion: cert-manager.io/v1
@@ -23,5 +23,5 @@ spec:
   dnsNames:
   - "grpc.qdrant.db.admin.oriane.xyz"
   issuerRef:
-    name: letsencrypt-prod
+    name: dev-letsencrypt-prod
     kind: ClusterIssuer

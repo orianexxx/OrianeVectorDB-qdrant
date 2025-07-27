@@ -52,7 +52,7 @@ ask() {
 # -------------------- Choose environment -------------------
 printf "%bEnvironment to deploy (prod/dev) [prod]: %b" "$BLUE" "$NC"; read -r ENV_CHOICE || true
 ENV_CHOICE=${ENV_CHOICE:-prod}
-[[ "$ENV_CHOICE" =~ ^[Dd] ]] && DEPLOY_ENV=dev || DEPLOY_ENV=prod
+[[ "$ENV_CHOICE" =~ ^[Dd] ]] && export DEPLOY_ENV=dev || export DEPLOY_ENV=prod
 ok "Selected env: $DEPLOY_ENV"
 
 # Dev defaults
@@ -66,15 +66,14 @@ if [[ "$DEPLOY_ENV" == "dev" ]]; then
 fi
 
 log "Interactive configuration (Enter keeps default)"
-for k in $(collect_keys); do ask "$k" "${!k:-}"; done
+# for k in $(collect_keys); do ask "$k" "${!k:-}"; done
 
 # summary
 ok "Summary of variables:"
 for k in $(collect_keys); do echo "  $k=${!k}"; done
 
 # confirm
-printf "%bProceed with deployment? (y/N): %b" "$BLUE" "$NC"; read -r go || true
-[[ ! "$go" =~ ^[Yy]$ ]] && { warn "Cancelled."; exit 0; }
+go="y"
 [[ "${1:-}" == "--no-deploy" ]] && { log "--no-deploy flag set, exiting."; exit 0; }
 
 exec "$SCRIPT_DIR/deploy.sh" "$@"

@@ -18,6 +18,8 @@ resources:
   - rbac.yaml
   # AWS resources
   - health-check.yaml
+  - certificate.yaml
+  - cluster-issuer.yaml
   - ../monitoring
 
 labels:
