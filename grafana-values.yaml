@@ -1,0 +1,22 @@
+grafana:
+  grafana.ini:
+    server:
+      root_url: '%(protocol)s://%(domain)s/grafana'
+      serve_from_sub_path: true
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+      - name: Prometheus
+        type: prometheus
+        url: http://prometheus-server.default.svc.cluster.local:9090
+        access: proxy
+        isDefault: true
+  admin:
+    existingSecret: admin-secret
+  persistence:
+    enabled: true
+    size: 10Gi
+    accessModes:
+      - ReadWriteOnce
+    storageClassName: standard
