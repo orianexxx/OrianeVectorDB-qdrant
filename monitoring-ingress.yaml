@@ -13,7 +13,7 @@ metadata:
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/group.name: qdrant-ecosystem
-    alb.ingress.kubernetes.io/group.order: "2"
+    alb.ingress.kubernetes.io/group.order: "1"
 spec:
   rules:
     - http:
@@ -29,6 +29,13 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: prometheus-server
+                name: prometheus-proxy
+                port:
+                  number: 80
+          - path: /status
+            pathType: Prefix
+            backend:
+              service:
+                name: status-proxy
                 port:
                   number: 80
