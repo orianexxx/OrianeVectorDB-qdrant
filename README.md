@@ -60,10 +60,21 @@ kubectl get pods -n oriane-system -l app=oriane-vectordb
 
 ### Access the Service
 
-- **REST API**: `http://your-cluster/api/v1/collections`
-- **gRPC API**: Port 6334
-- **Web UI**: `http://your-cluster/dashboard`
-- **Metrics**: `http://your-cluster/metrics`
+#### Local (port-forward)
+
+- **REST API**: `http://localhost:6333`
+- **gRPC API**: `localhost:6334`
+- **Web UI**: `http://localhost:6333/dashboard`
+- **Metrics**: `http://localhost:6333/metrics`
+
+#### Production (public HTTPS)
+
+- **REST API**: `https://qdrant.db.admin.oriane.xyz/`
+- **Web UI**: `https://qdrant.db.admin.oriane.xyz/dashboard`
+- **Metrics**: `https://qdrant.db.admin.oriane.xyz/metrics`
+- **Grafana**: `https://qdrant.db.admin.oriane.xyz/grafana`
+- **Prometheus**: `https://qdrant.db.admin.oriane.xyz/prometheus`
+- **Status**: `https://qdrant.db.admin.oriane.xyz/status`
 
 ## Documentation
 

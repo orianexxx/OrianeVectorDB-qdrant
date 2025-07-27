@@ -20,11 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network policies for enhanced security
 - Service mesh integration with Ingress
 - Documentation for deployment, scaling, and troubleshooting
+- External HTTPS ingress via AWS ALB with ACM certificate
+- Unified public endpoints:
+  - `/` (Qdrant REST API)
+  - `/dashboard` (Qdrant UI)
+  - `/metrics` (Qdrant Prometheus metrics)
+  - `/grafana` (Grafana dashboards)
+  - `/prometheus` (Prometheus UI)
+  - `/status` (healthcheck)
+- Automated TLS redirect and SSL termination on ALB
 
 ### Changed
 - Restructured project for Kubernetes-native deployment
 - Moved from development context files to production-ready configuration
 - Updated collections management for scalable operations
+- Switched monitoring endpoints to sub-path routing behind single ALB
+- Updated ingress manifests with certificate ARN annotations
 
 ### Removed
 - Development context files and sample data
