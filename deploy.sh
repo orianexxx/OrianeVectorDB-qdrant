@@ -106,7 +106,7 @@ dependency_checks() {
 }
 
 apply_manifests() {
-  log info "Applying production overlay (${OVERLAY_PATH})…"
+  log info "Applying ${DEPLOY_ENV} overlay (${OVERLAY_PATH})…"
   if cmd_exists kustomize; then
     run_cmd kustomize build "$OVERLAY_PATH" | run_cmd kubectl apply -f -
   else
@@ -184,7 +184,7 @@ trap cleanup EXIT
 #                 Main                 #
 ########################################
 main() {
-  log info "🚀 Starting production deployment (namespace: $NAMESPACE)"
+  log info "🚀 Starting ${DEPLOY_ENV} deployment (namespace: $NAMESPACE)"
   # Create namespace if it doesn't exist
   if ! kubectl get namespace "$NAMESPACE" &> /dev/null; then
     log info "Creating namespace $NAMESPACE…"
