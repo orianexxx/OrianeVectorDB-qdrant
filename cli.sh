@@ -26,17 +26,133 @@ ok()  { printf "%b%s%b\n" "$GREEN" "$1" "$NC"; }
 warn(){ printf "%b%s%b\n" "$YELLOW" "$1" "$NC"; }
 err() { printf "%b%s%b\n" "$RED" "$1" "$NC"; exit 1; }
 
+# -------------------- Early DEPLOY_ENV detection -----------
+# Parse --env flag from command line arguments before any sourcing
+DEPLOY_ENV=""
+for arg in "$@"; do
+  case $arg in
+    --env=*)
+      DEPLOY_ENV="${arg#*=}"
+      break
+      ;;
+    --env)
+      # Next argument should be the environment
+      shift
+      DEPLOY_ENV="$1"
+      break
+      ;;
+  esac
+done
+
+# If not provided via CLI, prompt interactively or use default
+if [[ -z "$DEPLOY_ENV" ]]; then
+  if [[ $INTERACTIVE -eq 1 ]]; then
+    printf "%bEnvironment to deploy (prod/dev) [prod]: %b" "$BLUE" "$NC"; read -r ENV_CHOICE || true
+    ENV_CHOICE=${ENV_CHOICE:-prod}
+  else
+    ENV_CHOICE="dev"
+  fi
+  [[ "$ENV_CHOICE" =~ ^[Dd] ]] && DEPLOY_ENV=dev || DEPLOY_ENV=prod
+fi
+
+# Export DEPLOY_ENV and resolve absolute path with rule k2jdbMmuARe5Fw0rlSs84S
+export DEPLOY_ENV
+export DEPLOY_ENV_PATH=$(realpath "$SCRIPT_DIR/.deploy/$DEPLOY_ENV")
+
+
 # -------------------- Load env files -----------------------
-load_env() {
-  local f="$1"
-  if [[ -f $f ]];   then source "$f";   ok "Loaded $f"; return; fi
-  if [[ -f $f.sample ]]; then source "$f.sample"; warn "Using $f.sample"; fi
+# This helper guarantees that environment-specific copies (.deploy/$DEPLOY_ENV)
+# always win over any stray root-level files while keeping Git history clean.
+# Responsibilities
+#   1. Source every .env* file already present in the env directory (absolute path)
+#   2. For each counterpart **missing** in that folder but found at repo root,
+#      `git mv` it into the env directory, then source it there.
+#   3. If still missing afterwards, remember it for a later mandatory-check step.
+#   4. Ordering ensures that files located inside the env directory are loaded
+#      last so that they override variables coming from root-level files.
+load_env_files() {
+  local env_dir="$SCRIPT_DIR/.deploy/$DEPLOY_ENV"
+  local repo_root="$SCRIPT_DIR"
+  local -a expected=(".env" ".env.eks" ".env.k8s")
+  local -a missing=()
+
+  log "Loading env files for environment '$DEPLOY_ENV' (dir: $env_dir)"
+
+  # First, source any *.env files that already live at the repo root. They will
+  # be overridden later if an env-specific copy exists.
+  for base in "${expected[@]}"; do
+    local root_file="$repo_root/$base"
+    if [[ -f "$root_file" ]]; then
+      source "$root_file"
+      warn "Sourced root-level $root_file (will be overridden if env copy exists)"
+    fi
+  done
+
+  # Ensure the environment directory exists
+  mkdir -p "$env_dir"
+
+  # Move missing root files into env directory (keeps Git history)
+  for base in "${expected[@]}"; do
+    local env_file="$env_dir/$base"
+    if [[ ! -f "$env_file" && -f "$repo_root/$base" ]]; then
+      git mv -f "$repo_root/$base" "$env_file" 2>/dev/null || mv "$repo_root/$base" "$env_file"
+      ok "Moved $base to $env_dir via git mv"
+    fi
+  done
+
+  # Finally, source every .env* file in the env directory so they take precedence
+  shopt -s nullglob
+  for f in "$env_dir"/.env*; do
+    [[ -f "$f" ]] || continue
+    source "$f"
+    ok "Loaded $(realpath "$f")"
+  done
+  shopt -u nullglob
+
+  # Track any still-missing expected files for a future mandatory-check step
+  for base in "${expected[@]}"; do
+    [[ -f "$env_dir/$base" ]] || missing+=("$base")
+  done
+  export MISSING_ENV_FILES=("${missing[@]}")
+  if (( ${#missing[@]} > 0 )); then
+    warn "The following env files were not found: ${missing[*]} (optional for now)"
+  fi
 }
-log "Loading env files 
-"
-load_env .env
-load_env .env.eks
-load_env .env.k8s
+
+# -------------------- Mandatory variable enforcement -------------------
+ensure_mandatory_vars() {
+  local prod_dir="$SCRIPT_DIR/.deploy/prod"
+  shopt -s nullglob
+  local prod_files=("$prod_dir"/.env*)
+  shopt -u nullglob
+  [[ ${#prod_files[@]} -eq 0 ]] && return
+
+  # Build superset of keys from production env files
+mapfile -t mandatory_keys < <(grep -h -E '^[A-Z0-9_]+=' "${prod_files[@]}" | sed 's/=.*//' | tr -d '[:space:]' | grep -v '^$' | sort -u)
+
+  local -a missing=()
+  for key in "${mandatory_keys[@]}"; do
+    [[ -z "${!key:-}" ]] && missing+=("$key")
+  done
+
+  (( ${#missing[@]} == 0 )) && return
+
+  if [[ -t 0 ]]; then
+    # Interactive session: prompt for each missing variable
+    for key in "${missing[@]}"; do
+      printf "%b%s (required - enter value): %b" "$BLUE" "$key" "$NC"
+      read -r val || true
+      export "$key"="$val"
+    done
+  else
+    err "Missing mandatory env vars: ${missing[*]}. Please add them to .deploy/dev/.env* before retrying."
+  fi
+}
+
+# Invoke immediately after DEPLOY_ENV is resolved so that subsequent logic sees
+# the final variables.
+load_env_files
+ensure_mandatory_vars
 
 # -------------------- Certificate Management -------------------
 handle_certificate() {
@@ -101,7 +217,7 @@ handle_certificate() {
 }
 
 # -------------------- Collect keys -------------------------
-collect_keys() { grep -hE "^[A-Za-z_][A-Za-z0-9_]*=" .env .env.eks .env.k8s 2>/dev/null | sed 's/=.*//' | sort -u; }
+collect_keys() { grep -hE "^[A-Za-z_][A-Za-z0-9_]*=" "$DEPLOY_ENV_PATH/.env" "$DEPLOY_ENV_PATH/.env.eks" "$DEPLOY_ENV_PATH/.env.k8s" 2>/dev/null | sed 's/=.*//' | sort -u; }
 BOOL_RE='^(true|false|TRUE|FALSE)$'
 ask() {
   [[ $INTERACTIVE -eq 0 ]] && { export "$1"="$2"; return; }
@@ -119,25 +235,9 @@ ask() {
   export "$var"="$ans"
 }
 
-# -------------------- Choose environment -------------------
-if [[ $INTERACTIVE -eq 1 ]]; then
-  printf "%bEnvironment to deploy (prod/dev) [prod]: %b" "$BLUE" "$NC"; read -r ENV_CHOICE || true
-  ENV_CHOICE=${ENV_CHOICE:-prod}
-else
-  ENV_CHOICE="${DEPLOY_ENV:-dev}"
-fi
-[[ "$ENV_CHOICE" =~ ^[Dd] ]] && export DEPLOY_ENV=dev || export DEPLOY_ENV=prod
+# -------------------- Confirm selected environment ------------
 ok "Selected env: $DEPLOY_ENV"
 
-# Dev defaults
-if [[ "$DEPLOY_ENV" == "dev" ]]; then
-  export QDRANT_NAMESPACE="${QDRANT_NAMESPACE:-qdrant}-dev"
-  export INGRESS_HOST="dev.qdrant.db.admin.oriane.xyz"
-  export CERT_NAME="${CERT_NAME:-qdrant-dev-tls}"
-  export ISSUER_NAME="${ISSUER_NAME:-letsencrypt-staging}"
-  export ENABLE_PROMETHEUS="${ENABLE_PROMETHEUS:-true}"
-  export ENABLE_GRAFANA="${ENABLE_GRAFANA:-true}"
-fi
 
 # Call the certificate management function
 
