@@ -7,9 +7,8 @@ nameSuffix: ""
 namespace: qdrant-prod
 
 resources:
+  # Use base directory instead of individual files
   - ../../base
-  - storageclass-patch.yaml
-  - networkpolicy-patch.yaml
 
 patches:
   # Namespace patch for privileged pod security
@@ -43,3 +42,7 @@ labels:
 replicas:
   - name: qdrant
     count: 5
+
+images:
+  - name: qdrant/qdrant
+    newTag: v1.15.1

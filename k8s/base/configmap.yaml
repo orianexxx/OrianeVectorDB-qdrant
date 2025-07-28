@@ -1,61 +1,36 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: prod-qdrant-config
+  name: qdrant-config
   namespace: qdrant-prod
   labels:
-    app: oriane-vectordb
-    component: qdrant
-    environment: prod
-    version: 0.9.9
+    app: qdrant
+    component: database
 data:
-  # Qdrant service configuration
   config.yaml: |
     log_level: INFO
-    
     service:
       host: 0.0.0.0
       http_port: 6333
       grpc_port: 6334
       enable_cors: true
       metrics: true
-      
-    cluster:
-      enabled: true
-      p2p:
-        port: 6335
-        
     storage:
       storage_path: /qdrant/storage
       snapshots_path: /qdrant/snapshots
       temp_path: /qdrant/temp
       on_disk_payload: true
       wal:
-        wal_capacity_mb: 32
+        wal_capacity_mb: 128
         wal_segments_ahead: 0
       optimizers:
         deleted_threshold: 0.2
         vacuum_min_vector_number: 1000
-        default_segment_number: 0
-        indexing_threshold: 20000
-        flush_interval_sec: 5
-        
-    telemetry:
-      disabled: false
-    
+        default_segment_number: 4
+        max_segment_size: 200000
+        flush_interval_sec: 30
+        indexing_threshold: 10000
     web_ui:
       enabled: true
-      
-  # Application specific configuration
-  app.env: |
-    QDRANT_HOST=0.0.0.0
-    QDRANT_PORT=6333
-    QDRANT_GRPC_PORT=6334
-    QDRANT_WEB_UI_PORT=6333
-    QDRANT_COLLECTION_NAME=oriane_vectors
-    QDRANT_VECTOR_SIZE=1536
-    QDRANT_DATA_PATH=/qdrant/storage
-    LOG_LEVEL=info
-    DEBUG_MODE=false
-    ENABLE_PROMETHEUS_METRICS=true
-    METRICS_PORT=9090
+    telemetry:
+      disabled: false

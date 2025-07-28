@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-ingress-config
+  namespace: ingress-nginx
+  labels:
+    app: oriane-vectordb
+    component: nginx-ingress
+data:
+  # Performance and scaling settings for million-request scale
+  worker-processes: "auto"
+  worker-connections: "16384"
+  worker-rlimit-nofile: "65536"
+  worker-shutdown-timeout: "240s"
+  
+  # Connection settings
+  keep-alive: "75"
+  keep-alive-requests: "1000"
+  upstream-keepalive-connections: "100"
+  upstream-keepalive-requests: "1000"
+  upstream-keepalive-timeout: "60s"
+  
+  # Buffer settings for high throughput
+  proxy-connect-timeout: "60s"
+  proxy-send-timeout: "60s"
+  proxy-read-timeout: "60s"
+  proxy-buffers-number: "8"
+  proxy-buffer-size: "16k"
+  client-header-buffer-size: "64k"
+  large-client-header-buffers: "4 64k"
+  client-body-buffer-size: "128k"
+  client-max-body-size: "100m"
+  
+  # Rate limiting settings
+  rate-limit: "1000"
+  rate-limit-window: "1m"
+  limit-connections: "200"
+  limit-rate: "1000k"
+  limit-rate-after: "1m"
+  
+  # SSL/TLS optimization
+  ssl-protocols: "TLSv1.2 TLSv1.3"
+  ssl-ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+  ssl-prefer-server-ciphers: "on"
+  ssl-session-cache: "shared:SSL:10m"
+  ssl-session-timeout: "10m"
+  ssl-session-tickets: "on"
+  
+  # Compression settings
+  use-gzip: "true"
+  gzip-level: "6"
+  gzip-min-length: "1000"
+  gzip-types: "application/json application/javascript text/css text/javascript text/xml application/xml application/xml+rss application/grpc"
+  
+  # HTTP/2 settings
+  use-http2: "true"
+  http2-max-field-size: "16k"
+  http2-max-header-size: "32k"
+  
+  # Access logging (be careful with this at scale)
+  access-log-path: "/var/log/nginx/access.log"
+  error-log-path: "/var/log/nginx/error.log"
+  log-format-upstream: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_length $request_time [$proxy_upstream_name] [$proxy_alternative_upstream_name] $upstream_addr $upstream_response_length $upstream_response_time $upstream_status $req_id'
+  
+  # Monitoring and metrics
+  enable-vts-status: "true"
+  vts-status-zone-size: "10m"
+  
+  # Security headers
+  add-headers: "qdrant-prod/nginx-security-headers"
+  
+  # Custom configuration for vector database optimization
+  server-snippet: |
+    # Increase hash bucket size for many server names
+    server_names_hash_bucket_size 128;
+    
+    # Optimize for vector database operations
+    location ~* \.(json|msgpack)$ {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Pragma "no-cache";
+        add_header Expires "0";
+    }
+    
+    # Rate limiting zones
+    limit_req_zone $binary_remote_addr zone=api:10m rate=1000r/m;
+    limit_req_zone $binary_remote_addr zone=grpc:10m rate=500r/m;
+    limit_conn_zone $binary_remote_addr zone=conn:10m;
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-security-headers
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: nginx-ingress
+data:
+  X-Frame-Options: "DENY"
+  X-Content-Type-Options: "nosniff"
+  X-XSS-Protection: "1; mode=block"
+  Referrer-Policy: "strict-origin-when-cross-origin"
+  Content-Security-Policy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' wss: https:; font-src 'self' data:; object-src 'none'; media-src 'self'; frame-src 'none';"
+  Strict-Transport-Security: "max-age=31536000; includeSubDomains; preload"
+  X-Robots-Tag: "noindex, nofollow"

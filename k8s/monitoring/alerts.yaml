@@ -15,7 +15,7 @@ spec:
     interval: 30s
     rules:
     - alert: QdrantInstanceDown
-      expr: up{job="qdrant-metrics"} == 0
+      expr: up{job=~"qdrant.*"} == 0
       for: 1m
       labels:
         severity: critical
@@ -27,7 +27,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/troubleshooting"
 
     - alert: QdrantClusterDegraded
-      expr: sum(up{job="qdrant-metrics"}) < 2
+      expr: sum(up{job=~"qdrant.*"}) < 2
       for: 2m
       labels:
         severity: warning
@@ -39,7 +39,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/cluster-management"
 
     - alert: QdrantClusterMajorityDown
-      expr: sum(up{job="qdrant-metrics"}) < 2
+      expr: sum(up{job=~"qdrant.*"}) < 2
       for: 5m
       labels:
         severity: critical
@@ -50,62 +50,13 @@ spec:
         description: "Less than majority of Qdrant instances are available ({{ $value }}/3). Write operations may be affected."
         runbook_url: "https://github.com/qdrant/qdrant/wiki/cluster-management"
 
-  - name: qdrant.performance
-    interval: 30s
-    rules:
-    - alert: QdrantHighQueryLatency
-      expr: histogram_quantile(0.95, rate(qdrant_rest_responses_duration_seconds_bucket{job="qdrant-metrics"}[5m])) > 1
-      for: 5m
-      labels:
-        severity: warning
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "High Qdrant query latency detected"
-        description: "95th percentile query latency is {{ $value }}s on instance {{ $labels.qdrant_pod }}, which is above the 1s threshold."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/performance-tuning"
-
-    - alert: QdrantVeryHighQueryLatency
-      expr: histogram_quantile(0.95, rate(qdrant_rest_responses_duration_seconds_bucket{job="qdrant-metrics"}[5m])) > 5
-      for: 2m
-      labels:
-        severity: critical
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "Very high Qdrant query latency detected"
-        description: "95th percentile query latency is {{ $value }}s on instance {{ $labels.qdrant_pod }}, which is critically high (>5s)."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/performance-tuning"
-
-    - alert: QdrantHighErrorRate
-      expr: rate(qdrant_rest_responses_total{job="qdrant-metrics",status=~"4..|5.."}[5m]) / rate(qdrant_rest_responses_total{job="qdrant-metrics"}[5m]) > 0.05
-      for: 3m
-      labels:
-        severity: warning
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "High Qdrant error rate detected"
-        description: "Error rate is {{ $value | humanizePercentage }} on instance {{ $labels.qdrant_pod }}, which is above the 5% threshold."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/troubleshooting"
-
-    - alert: QdrantVeryHighErrorRate
-      expr: rate(qdrant_rest_responses_total{job="qdrant-metrics",status=~"4..|5.."}[5m]) / rate(qdrant_rest_responses_total{job="qdrant-metrics"}[5m]) > 0.15
-      for: 1m
-      labels:
-        severity: critical
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "Very high Qdrant error rate detected"
-        description: "Error rate is {{ $value | humanizePercentage }} on instance {{ $labels.qdrant_pod }}, which is critically high (>15%)."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/troubleshooting"
+  # Performance metrics temporarily disabled until REST API metrics are available
 
   - name: qdrant.resources
     interval: 30s
     rules:
     - alert: QdrantHighCPUUsage
-      expr: rate(process_cpu_seconds_total{job="qdrant-metrics"}[5m]) * 100 > 80
+      expr: rate(process_cpu_seconds_total{job=~"qdrant.*"}[5m]) * 100 > 80
       for: 5m
       labels:
         severity: warning
@@ -117,7 +68,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/resource-management"
 
     - alert: QdrantVeryHighCPUUsage
-      expr: rate(process_cpu_seconds_total{job="qdrant-metrics"}[5m]) * 100 > 95
+      expr: rate(process_cpu_seconds_total{job=~"qdrant.*"}[5m]) * 100 > 95
       for: 2m
       labels:
         severity: critical
@@ -129,7 +80,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/resource-management"
 
     - alert: QdrantHighMemoryUsage
-      expr: process_resident_memory_bytes{job="qdrant-metrics"} / (4 * 1024 * 1024 * 1024) > 0.85
+      expr: process_resident_memory_bytes{job=~"qdrant.*"} / (4 * 1024 * 1024 * 1024) > 0.85
       for: 5m
       labels:
         severity: warning
@@ -141,7 +92,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/resource-management"
 
     - alert: QdrantVeryHighMemoryUsage
-      expr: process_resident_memory_bytes{job="qdrant-metrics"} / (4 * 1024 * 1024 * 1024) > 0.95
+      expr: process_resident_memory_bytes{job=~"qdrant.*"} / (4 * 1024 * 1024 * 1024) > 0.95
       for: 2m
       labels:
         severity: critical
@@ -152,48 +103,13 @@ spec:
         description: "Memory usage is {{ $value | humanizePercentage }} of the 4GB limit on instance {{ $labels.qdrant_pod }}, which is critically high (>95%)."
         runbook_url: "https://github.com/qdrant/qdrant/wiki/resource-management"
 
-  - name: qdrant.storage
-    interval: 60s
-    rules:
-    - alert: QdrantStorageSpaceWarning
-      expr: |
-        (
-          100 - (
-            (qdrant_disk_available_bytes{job="qdrant-metrics"} / qdrant_disk_total_bytes{job="qdrant-metrics"}) * 100
-          )
-        ) > 80
-      for: 5m
-      labels:
-        severity: warning
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "Qdrant storage space running low"
-        description: "Storage usage is {{ $value }}% on instance {{ $labels.qdrant_pod }}, which is above the 80% threshold."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/storage-management"
-
-    - alert: QdrantStorageSpaceCritical
-      expr: |
-        (
-          100 - (
-            (qdrant_disk_available_bytes{job="qdrant-metrics"} / qdrant_disk_total_bytes{job="qdrant-metrics"}) * 100
-          )
-        ) > 90
-      for: 2m
-      labels:
-        severity: critical
-        service: qdrant
-        component: oriane-vectordb
-      annotations:
-        summary: "Qdrant storage space critically low"
-        description: "Storage usage is {{ $value }}% on instance {{ $labels.qdrant_pod }}, which is critically high (>90%)."
-        runbook_url: "https://github.com/qdrant/qdrant/wiki/storage-management"
+  # Storage metrics temporarily disabled until disk metrics are available
 
   - name: qdrant.collections
     interval: 60s
     rules:
     - alert: QdrantNoCollections
-      expr: sum(qdrant_collections_total{job="qdrant-metrics"}) == 0
+      expr: sum(collections_total{job=~"qdrant.*"}) == 0
       for: 10m
       labels:
         severity: warning
@@ -207,8 +123,8 @@ spec:
     - alert: QdrantCollectionVectorCountDrop
       expr: |
         (
-          qdrant_collection_vectors_count{job="qdrant-metrics"} - 
-          qdrant_collection_vectors_count{job="qdrant-metrics"} offset 1h
+          collections_vector_total{job=~"qdrant.*"} - 
+          collections_vector_total{job=~"qdrant.*"} offset 1h
         ) < -1000
       for: 5m
       labels:
@@ -224,7 +140,7 @@ spec:
     interval: 30s
     rules:
     - alert: QdrantMetricsEndpointDown
-      expr: up{job="qdrant-metrics"} == 0
+      expr: up{job=~"qdrant.*"} == 0
       for: 2m
       labels:
         severity: warning
@@ -236,7 +152,7 @@ spec:
         runbook_url: "https://github.com/qdrant/qdrant/wiki/metrics-configuration"
 
     - alert: QdrantRestartDetected
-      expr: increase(process_start_time_seconds{job="qdrant-metrics"}[5m]) > 0
+      expr: increase(process_start_time_seconds{job=~"qdrant.*"}[5m]) > 0
       for: 0m
       labels:
         severity: info

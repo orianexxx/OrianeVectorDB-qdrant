@@ -1,0 +1,69 @@
+{
+  "files": {
+    "deploy-clean.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "scripts/setup-aws-nlb.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/backup-qdrant.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/deploy-local.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/get-public-endpoints.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/quick-check.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/run-all.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/run-performance-tests.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/setup-kind.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    "k8s/scripts/test-qdrant.sh": {
+      "status": "USED",
+      "rationale": "deploy or bootstrap script"
+    },
+    ".env": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    },
+    ".env.eks": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    },
+    ".env.k8s": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    },
+    ".env.sample": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    },
+    "README.md": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    },
+    "CHANGELOG.md": {
+      "status": "USED",
+      "rationale": "always USED (Rule 4)"
+    }
+  }
+}
+

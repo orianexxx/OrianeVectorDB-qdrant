@@ -2,17 +2,12 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - certificate.yaml
-  - cluster-issuer.yaml
+  # Core Qdrant resources (excluding cert-manager and traefik dependencies)
   - configmap.yaml
   - hpa.yaml
-  - ingress.yaml
-  - middleware.yaml
   - networkpolicy.yaml
-  - nginx-config.yaml
   - pdb.yaml
   - secret.yaml
-  - service-lb.yaml
   - service.yaml
   - statefulset.yaml
   - storageclass.yaml
@@ -21,9 +16,7 @@ resources:
   # Security resources
   - serviceaccount.yaml
   - rbac.yaml
-  - podsecurity.yaml
   # AWS resources
-  - aws-security-group.yaml
   - health-check.yaml
   - ../monitoring
 
@@ -37,4 +30,4 @@ nameSuffix: ""
 
 images:
   - name: qdrant/qdrant
-    newTag: v1.7.4
+    newTag: v1.15.1

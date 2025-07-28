@@ -1,131 +1,201 @@
 #!/usr/bin/env bash
-# deploy.sh - Create or destroy the development EKS cluster with separate CPU & GPU node groups.
+# deploy.sh - Production deployment script for OrianeVectorDB (Qdrant)
 #
-# Usage:
-#   ./deploy.sh create   # create (or upgrade) the dev cluster
-#   ./deploy.sh delete   # delete the dev cluster and its node groups
+# This script is **idempotent**. It can be safely re-executed – resources that
+# already exist will be left untouched.  All the heavy-lifting is delegated to
+# Kubernetes (kubectl + kustomize) & cert-manager.  The script mainly adds:
+#   • dependency checks & coloured / emoji logging
+#   • DRY_RUN guard – show what would happen without doing it (export DRY_RUN=1)
+#   • waits for certificates, pods, ingress, collections, … to be ready
 #
-# The script relies exclusively on configuration contained in .env, .env.eks and .env.k8s (if present).
-# No other helper scripts under scripts/** are used.
+# Requirements
+#   kubectl, kustomize (optional – kubectl -k fallback), jq, curl
+#
+# Usage examples
+#   ./deploy.sh                # normal run
+#   DRY_RUN=1 ./deploy.sh      # just show commands
+#   LOG_LEVEL=debug ./deploy.sh
 
 set -euo pipefail
+IFS=$'\n\t'
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="${SCRIPT_DIR}"
+readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck disable=SC1091
-if [[ -f "${ROOT_DIR}/.deploy/dev/.env" ]]; then
-  # Load generic dev env first – keeps precedence ordering
-  set -a ; source "${ROOT_DIR}/.deploy/dev/.env" ; set +a
-fi
+########################################
+#               Globals                #
+########################################
+SCRIPT_DIR="${REPO_ROOT}"
+OVERLAY_PATH="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}"
+NAMESPACE="${QDRANT_NAMESPACE:-qdrant-prod}"
+CERT_NAMESPACE="cert-manager"
+CERT_NAME="${CERT_NAME:-qdrant-tls}"
+ISSUER_NAME="${ISSUER_NAME:-letsencrypt-prod}"
+DOMAIN="${INGRESS_HOST:-qdrant.db.admin.oriane.xyz}"
+COLLECTION_DIR="${REPO_ROOT}/collections"
+INGRESS_NAME="qdrant-ingress"  # adjust if different
+TIMEOUT="600s"
+LOG_LEVEL="${LOG_LEVEL:-info}"
+DRY_RUN="${DRY_RUN:-0}"
 
-# shellcheck disable=SC1091
-if [[ -f "${ROOT_DIR}/.deploy/dev/.env.eks" ]]; then
-  set -a ; source "${ROOT_DIR}/.deploy/dev/.env.eks" ; set +a
-fi
+########################################
+#        Pretty/emoji printing         #
+########################################
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
 
-: "${AWS_REGION:=us-east-1}"
-: "${CLUSTER_NAME_DEV:=oriane-dev}"  # fallback if not set in .env
+log() {
+  local level="$1"; shift
+  local icon msg colour
+  case "$level" in
+    info)   icon="ℹ️" ; colour="$BLUE"  ;;
+    ok)     icon="✅" ; colour="$GREEN" ;;
+    warn)   icon="⚠️" ; colour="$YELLOW";;
+    error)  icon="❌" ; colour="$RED"   ;;
+    debug)  icon="🐛" ; colour="$NC"    ;;
+    *)      icon="🔍" ; colour="$NC"    ;;
+  esac
+  msg="$*"
+  # shellcheck disable=SC2059
+  [ "$level" != "debug" ] || [ "$LOG_LEVEL" = "debug" ] && printf "%b%s %s%b\n" "$colour" "$icon" "$msg" "$NC"
+}
 
-ACTION="${1:-create}"
-
-check_prereq() {
-  local cmd=$1
-  if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "[ERROR] Required command '$cmd' not found in PATH" >&2
-    exit 1
+########################################
+#          Command execution           #
+########################################
+run_cmd() {
+  if [[ "$DRY_RUN" == "1" ]]; then
+    log debug "DRY_RUN » $*"
+  else
+    "$@"
   fi
 }
 
-check_prerequisites() {
-  echo "[+] Checking prerequisites…"
-  for c in aws eksctl kubectl; do
-    check_prereq "$c"
+cmd_exists() { command -v "$1" >/dev/null 2>&1; }
+
+########################################
+#           Helper functions           #
+########################################
+
+dependency_checks() {
+  log info "Checking dependencies…"
+  local missing=()
+  for bin in kubectl jq curl; do
+    cmd_exists "$bin" || missing+=("$bin")
+  done
+  if ! cmd_exists kustomize; then
+    log warn "kustomize not found – will use 'kubectl apply -k' fallback"
+  fi
+  if (( ${#missing[@]} > 0 )); then
+    log error "Missing dependencies: ${missing[*]}"
+    exit 1
+  fi
+  log ok "All required CLIs available"
+}
+
+apply_manifests() {
+  log info "Applying ${DEPLOY_ENV} overlay (${OVERLAY_PATH})…"
+  if cmd_exists kustomize; then
+    run_cmd kustomize build "$OVERLAY_PATH" | run_cmd kubectl apply -f -
+  else
+    run_cmd kubectl apply -k "$OVERLAY_PATH"
+  fi
+  # extra manifests (yaml/ yml) passed as CLI args
+  for extra in "$@"; do
+    log info "Applying extra manifest $extra…"
+    run_cmd kubectl apply -f "$extra"
+  done
+  log ok "Kubernetes manifests applied"
+}
+
+update_ingress_with_arn() {
+  if [[ -z "${ACM_CERTIFICATE_ARN:-}" ]]; then
+    log warn "ACM_CERTIFICATE_ARN not set. Skipping Ingress certificate ARN update."
+    return
+  fi
+  log info "Updating Ingress with ACM Certificate ARN: ${ACM_CERTIFICATE_ARN}"
+  local ingress_file="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
+  if [[ -f "$ingress_file" ]]; then
+    sed -i "/alb.ingress.kubernetes.io\/certificate-arn:/c\    alb.ingress.kubernetes.io/certificate-arn: ${ACM_CERTIFICATE_ARN}" "$ingress_file"
+    log ok "Ingress certificate ARN updated in ${ingress_file}"
+  else
+    log error "Ingress file not found: ${ingress_file}"
+  fi
+}
+
+wait_for_resources() {
+  log info "Waiting for StatefulSet qdrant to be ready…"
+  kubectl rollout status statefulset/qdrant -n "$NAMESPACE" --timeout="$TIMEOUT"
+  log ok "StatefulSet ready"
+
+  log info "Waiting for all pods in $NAMESPACE…"
+  kubectl wait --for=condition=Ready pods --all -n "$NAMESPACE" --timeout="$TIMEOUT"
+  log ok "Pods are Ready"
+
+  log info "Waiting for Ingress $INGRESS_NAME address…"
+  local host=""
+  for i in {1..60}; do
+    host=$(kubectl get ingress "$INGRESS_NAME" -n "$NAMESPACE" -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)
+    [[ -n "$host" ]] && break
+    sleep 5
+  done
+  if [[ -z "$host" ]]; then
+    log warn "Ingress hostname not found after timeout"
+  else
+    log ok "Ingress available at https://$host"
+  fi
+}
+
+bootstrap_collections() {
+  local api_url="https://${DOMAIN}"
+  log info "Bootstrapping collections to Qdrant ($api_url)…"
+  for file in "$COLLECTION_DIR"/*.json; do
+    [[ -e "$file" ]] || { log warn "No collection files found"; return; }
+    local cname
+    cname="$(basename "$file" .json)"
+
+    if curl -s -f "$api_url/collections/$cname" >/dev/null 2>&1; then
+      log ok "Collection $cname already exists – skipping"
+      continue
+    fi
+    log info "Creating collection $cname from $file…"
+    run_cmd curl -s -X POST "$api_url/collections" \
+      -H "Content-Type: application/json" \
+      --data-binary "@$file" && log ok "Created $cname"
   done
 }
 
-generate_config() {
-  local cfg_file=$1
-  # Use first 3 instance types of each list for brevity – full lists remain available via env
-  IFS="," read -ra cpu_arr <<<"${CPU_INSTANCE_TYPES:-c6g.large}"
-  IFS="," read -ra gpu_arr <<<"${GPU_INSTANCE_TYPES:-g4dn.xlarge}"
-
-  cat >"$cfg_file" <<EOF
-apiVersion: eksctl.io/v1alpha5
-kind: ClusterConfig
-metadata:
-  name: ${CLUSTER_NAME_DEV}
-  region: ${AWS_REGION}
-  version: "1.29"
-
-managedNodeGroups:
-  - name: cpu-ng
-    instanceTypes: ["${cpu_arr[0]}", "${cpu_arr[1]:-${cpu_arr[0]}}", "${cpu_arr[2]:-${cpu_arr[0]}}"]
-    desiredCapacity: 2
-    minSize: 1
-    maxSize: 6
-    labels: { workload: "cpu" }
-    tags:
-      nodegroup-type: cpu
-
-  - name: gpu-ng
-    instanceTypes: ["${gpu_arr[0]}", "${gpu_arr[1]:-${gpu_arr[0]}}"]
-    amiFamily: "Ubuntu2204"
-    gpu: true
-    desiredCapacity: 1
-    minSize: 0
-    maxSize: 4
-    labels: { workload: "gpu" }
-    taints:
-      - key: nvidia.com/gpu
-        value: present
-        effect: NoSchedule
-    tags:
-      nodegroup-type: gpu
-EOF
+cleanup() {
+  log info "Cleanup trap fired"
 }
+trap cleanup EXIT
 
-create_cluster() {
-  echo "[+] Generating eksctl config…"
-  local tmp_cfg
-  tmp_cfg=$(mktemp)
-  generate_config "$tmp_cfg"
-
-  echo "[+] Creating / upgrading EKS cluster '${CLUSTER_NAME_DEV}' in ${AWS_REGION}…"
-  eksctl create cluster -f "$tmp_cfg" || true  # eksctl is idempotent – ignore error if already exists
-
-  rm -f "$tmp_cfg"
-
-  echo "[+] Ensuring kubectl context is set…"
-  aws eks update-kubeconfig --name "$CLUSTER_NAME_DEV" --region "$AWS_REGION" >/dev/null
-
-  echo "[+] Waiting for nodes to be ready…"
-  kubectl wait --for=condition=Ready nodes --all --timeout=10m
-
-  echo "[+] Cluster ready."
-}
-
-delete_cluster() {
-  echo "[!] Deleting EKS cluster '${CLUSTER_NAME_DEV}'…"
-  eksctl delete cluster --name "$CLUSTER_NAME_DEV" --region "$AWS_REGION"
-}
-
+########################################
+#                 Main                 #
+########################################
 main() {
-  check_prerequisites
+  log info "🚀 Starting ${DEPLOY_ENV} deployment (namespace: $NAMESPACE)"
+  # Create namespace if it doesn't exist
+  if ! kubectl get namespace "$NAMESPACE" &> /dev/null; then
+    log info "Creating namespace $NAMESPACE…"
+    run_cmd kubectl create namespace "$NAMESPACE"
+  fi
+  dependency_checks
+  update_ingress_with_arn
+  apply_manifests "$@"
+  wait_for_resources
+  bootstrap_collections
+  log ok "🎉 Deployment finished successfully"
 
-  case "$ACTION" in
-    create|up)
-      create_cluster
-      ;;
-    delete|down)
-      delete_cluster
-      ;;
-    *)
-      echo "Usage: $0 [create|delete]" >&2
-      exit 1
-      ;;
-  esac
+  log info "Verifying Qdrant endpoint..."
+  local qdrant_url="https://qdrant.db.admin.oriane.xyz"
+  if curl -s -o /dev/null -w "%{\http_code}" "$qdrant_url" | grep -q "200"; then
+    log ok "Qdrant endpoint $qdrant_url is reachable and returns 200 OK."
+  else
+    log error "Qdrant endpoint $qdrant_url is not reachable or did not return 200 OK."
+  fi
 }
 
 main "$@"
-

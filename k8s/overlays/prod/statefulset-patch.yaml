@@ -57,30 +57,25 @@ spec:
                   values:
                   - qdrant
               topologyKey: "topology.kubernetes.io/zone"  # Prefer different zones but allow same zone
-        # Production-specific node affinity
+        # Production-specific node affinity (prefer higher memory nodes if available)
         nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: workload
-                operator: In
-                values:
-                - vectordb
           preferredDuringSchedulingIgnoredDuringExecution:
           - weight: 100
             preference:
               matchExpressions:
-              - key: memory
+              - key: node.kubernetes.io/instance-type
                 operator: In
                 values:
-                - high
+                - m5.xlarge
+                - m5.2xlarge
+                - m5.4xlarge
   volumeClaimTemplates:
   - metadata:
       name: qdrant-storage
     spec:
       accessModes:
       - ReadWriteOnce
-      storageClassName: qdrant-fast-ssd-encrypted  # Use AWS encrypted storage class
+      storageClassName: prod-qdrant-fast-ssd-aws  # Use AWS encrypted storage class
       resources:
         requests:
           storage: 200Gi  # Larger storage for production

@@ -21,7 +21,9 @@ except ImportError:
 collections_files = [
     "collections/watched_frames.json",
     "collections/user_images.json",
-    "collections/user_videos.json"
+    "collections/user_videos.json",
+    "collections/user_frames.json",
+    "collections/watched_videos.json"
 ]
 
 def load_config(config_path: Path):
@@ -142,9 +144,8 @@ def main():
     
     # Connect to Qdrant using HTTPS (public domain)
     qdrant_host = "qdrant.db.admin.oriane.xyz"
-    qdrant_port = 443
     
-    print(f"🔗 Connecting to Qdrant at {qdrant_host}:{qdrant_port}...")
+    print(f"🔗 Connecting to Qdrant at {qdrant_host}...")
     
     try:
         # Connect to Qdrant with HTTPS
