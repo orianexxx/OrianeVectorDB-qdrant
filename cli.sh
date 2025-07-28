@@ -137,7 +137,7 @@ mapfile -t mandatory_keys < <(grep -h -E '^[A-Z0-9_]+=' "${prod_files[@]}" | sed
 
   (( ${#missing[@]} == 0 )) && return
 
-  if [[ -t 0 ]]; then
+  if [[ $INTERACTIVE -eq 1 ]]; then
     # Interactive session: prompt for each missing variable
     for key in "${missing[@]}"; do
       printf "%b%s (required - enter value): %b" "$BLUE" "$key" "$NC"
@@ -244,7 +244,7 @@ ok "Selected env: $DEPLOY_ENV"
 for k in $(collect_keys); do ask "$k" "${!k:-}"; done
 
 # Skip certificate prompts in non-interactive or dev mode
-if [[ $INTERACTIVE -eq 1 && "$DEPLOY_ENV" == "prod" ]]; then
+  if [[ $INTERACTIVE -eq 0 ]]; then
   handle_certificate
 else
   warn "Skipping certificate prompt (INTERACTIVE=$INTERACTIVE, DEPLOY_ENV=$DEPLOY_ENV)"
@@ -254,4 +254,5 @@ fi
 go="y"
 [[ "${1:-}" == "--no-deploy" ]] && { log "--no-deploy flag set, exiting."; exit 0; }
 
+export CLI_SH_ENV_LOADED=1
 exec "$SCRIPT_DIR/deploy.sh" "$@"

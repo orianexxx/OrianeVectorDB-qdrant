@@ -26,6 +26,11 @@ readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ########################################
 SCRIPT_DIR="${REPO_ROOT}"
 # Resolve overlay folder (supports dev/prod)
+# Ensure minimal logger available before first use
+log() {
+  echo "$*"
+}
+
 if [[ -z "${DEPLOY_ENV:-}" ]]; then
   DEPLOY_ENV="dev"
 fi
