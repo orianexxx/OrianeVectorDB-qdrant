@@ -8,6 +8,7 @@ namespace: qdrant-dev
 
 resources:
   - ../../base
+  - dev-qdrant-service.yaml
   - alb-production-ingress.yaml
 
 patches:
