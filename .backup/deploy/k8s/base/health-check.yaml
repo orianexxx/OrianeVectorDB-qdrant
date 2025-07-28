@@ -1,0 +1,173 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qdrant-health-check-config
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+    config-type: health-check
+data:
+  # Health check endpoints for Qdrant
+  health-endpoints: |
+    # Main API health check
+    GET /
+    
+    # Collections endpoint (basic functionality test)
+    GET /collections
+    
+    # Cluster status endpoint
+    GET /cluster
+    
+    # Metrics endpoint for monitoring
+    GET /metrics
+    
+    # Telemetry endpoint
+    GET /telemetry
+
+  # Health check scripts
+  http-health-check.sh: |
+    #!/bin/bash
+    
+    # HTTP health check for Qdrant
+    QDRANT_HOST=${QDRANT_HOST:-localhost}
+    QDRANT_PORT=${QDRANT_PORT:-6333}
+    
+    # Basic connectivity test
+    if ! curl -f -s "http://${QDRANT_HOST}:${QDRANT_PORT}/" >/dev/null; then
+        echo "CRITICAL: Qdrant HTTP API not responding"
+        exit 2
+    fi
+    
+    # Check collections endpoint
+    if ! curl -f -s "http://${QDRANT_HOST}:${QDRANT_PORT}/collections" >/dev/null; then
+        echo "WARNING: Collections endpoint not responding"
+        exit 1
+    fi
+    
+    # Check cluster status
+    CLUSTER_STATUS=$(curl -s "http://${QDRANT_HOST}:${QDRANT_PORT}/cluster" | jq -r '.result.status // "unknown"' 2>/dev/null || echo "unknown")
+    if [ "$CLUSTER_STATUS" != "enabled" ] && [ "$CLUSTER_STATUS" != "disabled" ]; then
+        echo "WARNING: Cluster status unknown: $CLUSTER_STATUS"
+        exit 1
+    fi
+    
+    echo "OK: Qdrant HTTP API healthy"
+    exit 0
+
+  grpc-health-check.sh: |
+    #!/bin/bash
+    
+    # gRPC health check for Qdrant
+    QDRANT_HOST=${QDRANT_HOST:-localhost}
+    QDRANT_GRPC_PORT=${QDRANT_GRPC_PORT:-6334}
+    
+    # Check if grpcurl is available
+    if ! command -v grpcurl &> /dev/null; then
+        echo "WARNING: grpcurl not available, skipping gRPC health check"
+        exit 0
+    fi
+    
+    # Basic gRPC connectivity test
+    if ! grpcurl -plaintext -connect-timeout 5 "${QDRANT_HOST}:${QDRANT_GRPC_PORT}" list >/dev/null 2>&1; then
+        echo "CRITICAL: Qdrant gRPC API not responding"
+        exit 2
+    fi
+    
+    echo "OK: Qdrant gRPC API healthy"
+    exit 0
+
+  # Kubernetes liveness probe configuration
+  liveness-probe: |
+    livenessProbe:
+      httpGet:
+        path: /
+        port: http
+        scheme: HTTP
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      successThreshold: 1
+      failureThreshold: 3
+
+  # Kubernetes readiness probe configuration
+  readiness-probe: |
+    readinessProbe:
+      httpGet:
+        path: /collections
+        port: http
+        scheme: HTTP
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  # Kubernetes startup probe configuration
+  startup-probe: |
+    startupProbe:
+      httpGet:
+        path: /
+        port: http
+        scheme: HTTP
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 30
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-health-check
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+    service-type: health-check
+spec:
+  type: ClusterIP
+  selector:
+    app: oriane-vectordb
+    component: qdrant
+  ports:
+  - name: health
+    port: 8080
+    targetPort: http
+    protocol: TCP
+  - name: metrics
+    port: 9090
+    targetPort: http
+    protocol: TCP
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: qdrant-health-monitor
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    version: 0.9.9
+    monitoring: health-check
+spec:
+  selector:
+    matchLabels:
+      app: oriane-vectordb
+      component: qdrant
+  endpoints:
+  - port: health
+    path: /
+    interval: 30s
+    scrapeTimeout: 10s
+  - port: metrics
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s
+  namespaceSelector:
+    matchNames:
+    - qdrant-prod

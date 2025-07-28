@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-proxy
+  namespace: qdrant-prod
+spec:
+  type: ExternalName
+  externalName: nginx-proxy.monitoring.svc.cluster.local
+  ports:
+  - port: 80
+    targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-proxy
+  namespace: qdrant-prod
+spec:
+  type: ExternalName
+  externalName: nginx-proxy.monitoring.svc.cluster.local
+  ports:
+  - port: 80
+    targetPort: 80

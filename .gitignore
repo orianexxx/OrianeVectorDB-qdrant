@@ -85,6 +85,7 @@ logs/
 *.bak
 *.backup
 *.old
+!.backup/
 
 # Node.js (if any frontend components)
 node_modules/

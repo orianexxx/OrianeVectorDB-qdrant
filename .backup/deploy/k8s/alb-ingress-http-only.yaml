@@ -1,0 +1,124 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qdrant-alb-http-ingress
+  namespace: qdrant-prod
+  labels:
+    app: oriane-vectordb
+    component: qdrant
+    environment: prod
+    version: 0.9.9
+    ingress-type: alb
+  annotations:
+    # ALB Ingress Controller Configuration
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/ip-address-type: ipv4
+    
+    # HTTP Configuration (no SSL for now)
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    
+    # Health Check Configuration
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-port: "6333"
+    alb.ingress.kubernetes.io/healthcheck-path: "/"
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    
+    # Performance and Scaling Configuration
+    alb.ingress.kubernetes.io/target-group-attributes: |
+      deregistration_delay.timeout_seconds=30,
+      stickiness.enabled=false,
+      load_balancing.algorithm.type=round_robin,
+      load_balancing.cross_zone.enabled=true
+    
+    # Advanced Configuration
+    alb.ingress.kubernetes.io/group.name: oriane-vectordb
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    alb.ingress.kubernetes.io/backend-protocol-version: HTTP1
+    
+    # Resource Tags
+    alb.ingress.kubernetes.io/tags: |
+      Environment=production,
+      Application=oriane-vectordb,
+      Component=qdrant,
+      Project=vector-database
+    
+spec:
+  ingressClassName: alb
+  rules:
+  # Main Qdrant endpoint
+  - host: qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      # Dashboard access (no port needed)
+      - path: /dashboard
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      
+      # Metrics endpoint (no port needed)
+      - path: /metrics
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      
+      # Health check endpoint
+      - path: /health
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      
+      # Collections API
+      - path: /collections
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      
+      # Main API endpoint (catch all)
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+  
+  # Dedicated API endpoint
+  - host: api.qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+  
+  # Dedicated gRPC endpoint (HTTP proxy to gRPC)
+  - host: grpc.qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6334

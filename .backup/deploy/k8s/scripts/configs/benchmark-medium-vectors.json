@@ -1,0 +1,19 @@
+{
+  "target_url": "http://localhost:6333",
+  "api_key": null,
+  "iterations": 100000,
+  "concurrent_workers": 10,
+  "vector_size": 512,
+  "collection_name": "benchmark_medium_512d",
+  "test_type": "search",
+  "batch_size": 100,
+  "timeout": 30,
+  "percentiles": [50.0, 90.0, 95.0, 99.0, 99.5, 99.9],
+  "warmup_iterations": 2000,
+  "description": "Benchmark configuration for medium 512-dimensional vectors (typical for many embeddings)",
+  "expected_performance": {
+    "target_throughput_ops_per_sec": 1500,
+    "target_p95_latency_ms": 15,
+    "target_p99_latency_ms": 35
+  }
+}

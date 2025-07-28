@@ -1,0 +1,158 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qdrant-alb-production
+  namespace: qdrant-prod
+  annotations:
+    # ALB Configuration
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/load-balancer-name: qdrant-prod-alb
+    
+    # HTTP only configuration (no SSL for now)
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    
+    # Health Check Configuration
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-port: '6333'
+    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: '5'
+    alb.ingress.kubernetes.io/healthy-threshold-count: '2'
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: '2'
+    
+    # Performance Configuration
+    alb.ingress.kubernetes.io/target-group-attributes: |
+      stickiness.enabled=false,
+      stickiness.lb_cookie.duration_seconds=86400,
+      load_balancing.algorithm.type=round_robin,
+      slow_start.duration_seconds=30,
+      deregistration_delay.timeout_seconds=30
+    
+    # Network Configuration
+    alb.ingress.kubernetes.io/subnets: subnet-049b5277041e9bc5d,subnet-0a7566c72481f41fa
+    alb.ingress.kubernetes.io/security-groups: sg-07badc3fb8d20e0d4
+    
+    # Resource Tags
+    alb.ingress.kubernetes.io/tags: |
+      Environment=production,
+      Application=qdrant,
+      Team=oriane,
+      ManagedBy=kubernetes
+      
+spec:
+  rules:
+  # Main Qdrant API and Dashboard - satisfies requirement 2: dashboard access without port
+  - host: qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      # Dashboard access (no port required) - ROOT PATH for dashboard
+      - path: /dashboard
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      # Dashboard static assets
+      - path: /dashboard/*
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      # Metrics endpoint (standard port, no 9xxx) - satisfies requirement 3
+      - path: /metrics
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-health-check
+            port:
+              number: 9090
+      # Health check endpoint
+      - path: /healthz
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-health-check
+            port:
+              number: 8080
+      # REST API endpoints
+      - path: /collections
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      - path: /cluster
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      - path: /telemetry
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      # Root path - redirect to opening page
+      - path: /
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+      # Catch-all for other API endpoints
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+
+  # Dedicated API endpoint
+  - host: api.qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-service
+            port:
+              number: 6333
+
+  # Dedicated metrics endpoint for monitoring - satisfies requirement 3
+  - host: metrics.qdrant.db.admin.oriane.xyz
+    http:
+      paths:
+      - path: /metrics
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-health-check
+            port:
+              number: 9090
+      - path: /healthz
+        pathType: Exact
+        backend:
+          service:
+            name: prod-qdrant-health-check
+            port:
+              number: 8080
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: prod-qdrant-health-check
+            port:
+              number: 9090
