@@ -25,8 +25,12 @@ readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #               Globals                #
 ########################################
 SCRIPT_DIR="${REPO_ROOT}"
-OVERLAY_PATH="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}"
-NAMESPACE="${QDRANT_NAMESPACE:-qdrant-prod}"
+# Resolve overlay folder (supports dev/prod)
+if [[ -z "${DEPLOY_ENV:-}" ]]; then
+  DEPLOY_ENV="dev"
+fi
+OVERLAY_PATH="${REPO_ROOT}/.deploy/${DEPLOY_ENV}/k8s/overlays/${DEPLOY_ENV}"
+NAMESPACE="${QDRANT_NAMESPACE:-qdrant-${DEPLOY_ENV}}"
 CERT_NAMESPACE="cert-manager"
 CERT_NAME="${CERT_NAME:-qdrant-tls}"
 ISSUER_NAME="${ISSUER_NAME:-letsencrypt-prod}"
@@ -116,7 +120,7 @@ update_ingress_with_arn() {
     return
   fi
   log info "Updating Ingress with ACM Certificate ARN: ${ACM_CERTIFICATE_ARN}"
-  local ingress_file="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
+  local ingress_file="${REPO_ROOT}/.deploy/${DEPLOY_ENV}/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
   if [[ -f "$ingress_file" ]]; then
     sed -i "/alb.ingress.kubernetes.io\/certificate-arn:/c\    alb.ingress.kubernetes.io/certificate-arn: ${ACM_CERTIFICATE_ARN}" "$ingress_file"
     log ok "Ingress certificate ARN updated in ${ingress_file}"
@@ -190,7 +194,7 @@ main() {
   log ok "🎉 Deployment finished successfully"
 
   log info "Verifying Qdrant endpoint..."
-  local qdrant_url="https://qdrant.db.admin.oriane.xyz"
+  local qdrant_url="https://${DOMAIN}"
   if curl -s -o /dev/null -w "%{\http_code}" "$qdrant_url" | grep -q "200"; then
     log ok "Qdrant endpoint $qdrant_url is reachable and returns 200 OK."
   else

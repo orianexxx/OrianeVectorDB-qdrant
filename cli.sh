@@ -8,6 +8,12 @@
 # 5. Calls deploy-prod.sh or deploy-dev.sh, unless --no-deploy flag given
 #
 set -euo pipefail
+
+# Allow non-interactive mode (e.g. CI) by exporting NONINTERACTIVE=1
+INTERACTIVE=1
+if [[ "${NONINTERACTIVE:-0}" == "1" ]] || ! [ -t 0 ]; then
+  INTERACTIVE=0
+fi
 IFS=$'\n\t'
 
 export SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -98,6 +104,7 @@ handle_certificate() {
 collect_keys() { grep -hE "^[A-Za-z_][A-Za-z0-9_]*=" .env .env.eks .env.k8s 2>/dev/null | sed 's/=.*//' | sort -u; }
 BOOL_RE='^(true|false|TRUE|FALSE)$'
 ask() {
+  [[ $INTERACTIVE -eq 0 ]] && { export "$1"="$2"; return; }
   local var="$1" def="$2" ans
   if [[ "$def" =~ $BOOL_RE ]]; then
     local hint; [[ "$def" =~ ^([Tt]true)$ ]] && hint="Y/n" || hint="y/N"
@@ -113,8 +120,12 @@ ask() {
 }
 
 # -------------------- Choose environment -------------------
-printf "%bEnvironment to deploy (prod/dev) [prod]: %b" "$BLUE" "$NC"; read -r ENV_CHOICE || true
-ENV_CHOICE=${ENV_CHOICE:-prod}
+if [[ $INTERACTIVE -eq 1 ]]; then
+  printf "%bEnvironment to deploy (prod/dev) [prod]: %b" "$BLUE" "$NC"; read -r ENV_CHOICE || true
+  ENV_CHOICE=${ENV_CHOICE:-prod}
+else
+  ENV_CHOICE="${DEPLOY_ENV:-dev}"
+fi
 [[ "$ENV_CHOICE" =~ ^[Dd] ]] && export DEPLOY_ENV=dev || export DEPLOY_ENV=prod
 ok "Selected env: $DEPLOY_ENV"
 
@@ -132,7 +143,12 @@ fi
 
 for k in $(collect_keys); do ask "$k" "${!k:-}"; done
 
-handle_certificate
+# Skip certificate prompts in non-interactive or dev mode
+if [[ $INTERACTIVE -eq 1 && "$DEPLOY_ENV" == "prod" ]]; then
+  handle_certificate
+else
+  warn "Skipping certificate prompt (INTERACTIVE=$INTERACTIVE, DEPLOY_ENV=$DEPLOY_ENV)"
+fi
 
 # summary
 go="y"
