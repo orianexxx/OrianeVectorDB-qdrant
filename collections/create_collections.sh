@@ -86,6 +86,21 @@ create_payload_index "user_videos" "user_id" "keyword"
 create_payload_index "user_videos" "video_id" "keyword"
 create_payload_index "user_videos" "created_at" "datetime"
 
+# Create user_frames collection
+create_collection "user_frames" 512 "Cosine"
+create_payload_index "user_frames" "id" "keyword"
+create_payload_index "user_frames" "user_id" "keyword"
+create_payload_index "user_frames" "frame_id" "keyword"
+create_payload_index "user_frames" "created_at" "datetime"
+
+# Create watched_videos collection
+create_collection "watched_videos" 512 "Cosine"
+create_payload_index "watched_videos" "id" "keyword"
+create_payload_index "watched_videos" "user_id" "keyword"
+create_payload_index "watched_videos" "video_id" "keyword"
+create_payload_index "watched_videos" "platform" "keyword"
+create_payload_index "watched_videos" "created_at" "datetime"
+
 echo ""
 echo "🎉 Collection creation process completed!"
 

@@ -149,19 +149,36 @@ def main():
     
     try:
         # Connect to Qdrant with HTTPS
+        print(f"   Attempting to connect to https://{qdrant_host}...")
         client = QdrantClient(
             url=f"https://{qdrant_host}",
             https=True,
             verify=False,  # Disable SSL verification if using self-signed certs
+            timeout=30,  # Increase timeout
         )
         
         # Test connection
+        print("   Testing connection...")
         collections = client.get_collections()
         print(f"✅ Connected successfully! Found {len(collections.collections)} existing collections.")
         
     except Exception as e:
         print(f"❌ Could not connect to Qdrant. Error: {e}")
-        sys.exit(1)
+        print("   Trying alternative connection method...")
+        try:
+            # Try with different parameters
+            client = QdrantClient(
+                url=f"https://{qdrant_host}",
+                https=True,
+                verify=False,
+                timeout=60,
+                prefer_grpc=False,
+            )
+            collections = client.get_collections()
+            print(f"✅ Connected successfully with alternative method! Found {len(collections.collections)} existing collections.")
+        except Exception as e2:
+            print(f"❌ Alternative connection also failed. Error: {e2}")
+            sys.exit(1)
     
     # Create all collections from JSON files
     for collection_file in collections_files:

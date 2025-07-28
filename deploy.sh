@@ -29,6 +29,28 @@ SCRIPT_DIR="${REPO_ROOT}"
 if [[ -z "${DEPLOY_ENV:-}" ]]; then
   DEPLOY_ENV="dev"
 fi
+
+# ---------------------------------------------------------------------------
+# Ensure environment variables are available when deploy.sh is executed
+# directly (e.g. outside cli.sh). We *only* source files located under the
+# environment-specific directory to avoid the former root-level .env leakage.
+# ---------------------------------------------------------------------------
+ENV_DIR="${REPO_ROOT}/.deploy/${DEPLOY_ENV}"
+if [[ -z "${CLI_SH_ENV_LOADED:-}" ]]; then
+  if [[ -d "$ENV_DIR" ]]; then
+    log info "Sourcing env files from $ENV_DIR…"
+    shopt -s nullglob
+    for f in "$ENV_DIR"/.env*; do
+      [[ -f "$f" ]] || continue
+      # shellcheck source=/dev/null
+      source "$(realpath "$f")"
+      log ok "Loaded $(realpath "$f")"
+    done
+    shopt -u nullglob
+  else
+    log warn "Environment directory $ENV_DIR not found – proceeding with defaults."
+  fi
+fi
 OVERLAY_PATH="${REPO_ROOT}/.deploy/${DEPLOY_ENV}/k8s/overlays/${DEPLOY_ENV}"
 NAMESPACE="${QDRANT_NAMESPACE:-qdrant-${DEPLOY_ENV}}"
 CERT_NAMESPACE="cert-manager"
