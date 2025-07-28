@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# cli.sh – Unified deployment wizard for OrianeVectorDB (Qdrant)
+# cli.sh 
 # -------------------------------------------------------------
 # 1. Loads .env, .env.eks, .env.k8s (and .sample fallbacks)
-# 2. Prompts for environment (prod/dev) – default prod
+# 2. Prompts for environment (prod/dev) 
 # 3. Applies dev defaults (namespace suffix, dev domain/cert, monitoring enabled)
 # 4. Prompts every discovered env var with defaults, boolean vars via Y/n
 # 5. Calls deploy-prod.sh or deploy-dev.sh, unless --no-deploy flag given
@@ -26,10 +26,73 @@ load_env() {
   if [[ -f $f ]];   then source "$f";   ok "Loaded $f"; return; fi
   if [[ -f $f.sample ]]; then source "$f.sample"; warn "Using $f.sample"; fi
 }
-log "Loading env files …"
+log "Loading env files 
+"
 load_env .env
 load_env .env.eks
 load_env .env.k8s
+
+# -------------------- Certificate Management -------------------
+handle_certificate() {
+  local cert_choice_raw
+  printf "%bDo you wish to (1) Request a new AWS ACM certificate (recommended for production) or (2) Use an existing one? [1]: %b" "$BLUE" "$NC"; read -r cert_choice_raw || true
+  local cert_choice="${cert_choice_raw:-1}" # Default to 1 if empty
+
+  # Validate input
+  if [[ "$cert_choice" != "1" && "$cert_choice" != "2" ]]; then
+    err "Invalid choice. Please enter 1 or 2."
+  fi
+
+  if [[ "$cert_choice" == "1" ]]; then
+    log "Requesting a new AWS ACM certificate..."
+    log "Please ensure your AWS CLI is configured with appropriate credentials and permissions for ACM and Route 53."
+
+    local domain_names=("${INGRESS_HOST}" "api.${INGRESS_HOST}" "grpc.${INGRESS_HOST}")
+    local cert_request_output
+    cert_request_output=$(aws acm request-certificate \
+      --domain-name "${domain_names[0]}" \
+      --domain-name "${domain_names[1]}" \
+      --domain-name "${domain_names[2]}" \
+      --validation-method DNS \
+      --idempotency-token $(date +%s) \
+      --query 'CertificateArn' --output text)
+
+    if [[ -z "$cert_request_output" ]]; then
+      err "Failed to request ACM certificate. Please check AWS CLI configuration and permissions."
+    fi
+    export ACM_CERTIFICATE_ARN="$cert_request_output"
+    ok "ACM Certificate Request initiated. ARN: $ACM_CERTIFICATE_ARN"
+
+    log "Waiting for DNS validation records..."
+    sleep 10 # Give ACM some time to create validation records
+
+    local validation_records
+    validation_records=$(aws acm describe-certificate --certificate-arn "$ACM_CERTIFICATE_ARN" \
+      --query 'Certificate.DomainValidationOptions[*].ResourceRecord' --output json)
+
+    if [[ -z "$validation_records" || "$validation_records" == "[]" ]]; then
+      err "Failed to retrieve DNS validation records. Please check ACM console."
+    fi
+
+    log "Please add the following CNAME records to your DNS provider (e.g., Route 53):"
+    echo "$validation_records" | jq -r '.[] | "Name: \(.Name)\nType: \(.Type)\nValue: \(.Value)\n"'
+
+    log "Waiting for certificate to be issued (this may take some time after DNS propagation)..."
+    aws acm wait certificate-validated --certificate-arn "$ACM_CERTIFICATE_ARN"
+
+    ok "ACM Certificate issued successfully! ARN: $ACM_CERTIFICATE_ARN"
+
+  elif [[ "$cert_choice" == "2" ]]; then
+    printf "%bPlease enter the existing AWS ACM Certificate ARN: %b" "$BLUE" "$NC"; read -r existing_arn
+    if [[ -z "$existing_arn" ]]; then
+      err "Certificate ARN cannot be empty."
+    fi
+    export ACM_CERTIFICATE_ARN="$existing_arn"
+    ok "Using existing AWS ACM Certificate ARN: $ACM_CERTIFICATE_ARN"
+  else
+    err "Invalid choice. Please enter 1 or 2."
+  fi
+}
 
 # -------------------- Collect keys -------------------------
 collect_keys() { grep -hE "^[A-Za-z_][A-Za-z0-9_]*=" .env .env.eks .env.k8s 2>/dev/null | sed 's/=.*//' | sort -u; }
@@ -58,21 +121,20 @@ ok "Selected env: $DEPLOY_ENV"
 # Dev defaults
 if [[ "$DEPLOY_ENV" == "dev" ]]; then
   export QDRANT_NAMESPACE="${QDRANT_NAMESPACE:-qdrant}-dev"
-  export INGRESS_HOST="${INGRESS_HOST:-dev.qdrant.db.admin.oriane.xyz}"
+  export INGRESS_HOST="dev.qdrant.db.admin.oriane.xyz"
   export CERT_NAME="${CERT_NAME:-qdrant-dev-tls}"
   export ISSUER_NAME="${ISSUER_NAME:-letsencrypt-staging}"
   export ENABLE_PROMETHEUS="${ENABLE_PROMETHEUS:-true}"
   export ENABLE_GRAFANA="${ENABLE_GRAFANA:-true}"
 fi
 
-log "Interactive configuration (Enter keeps default)"
-# for k in $(collect_keys); do ask "$k" "${!k:-}"; done
+# Call the certificate management function
+
+for k in $(collect_keys); do ask "$k" "${!k:-}"; done
+
+handle_certificate
 
 # summary
-ok "Summary of variables:"
-for k in $(collect_keys); do echo "  $k=${!k}"; done
-
-# confirm
 go="y"
 [[ "${1:-}" == "--no-deploy" ]] && { log "--no-deploy flag set, exiting."; exit 0; }
 

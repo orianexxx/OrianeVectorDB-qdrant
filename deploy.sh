@@ -78,16 +78,6 @@ cmd_exists() { command -v "$1" >/dev/null 2>&1; }
 ########################################
 #           Helper functions           #
 ########################################
-# Removed source_env_files as per previous step.
-# source_env_files() {
-#   for f in .env .env.eks .env.k8s; do
-#     if [[ -f "$REPO_ROOT/$f" ]]; then
-#       # shellcheck disable=SC1090
-#       source "$REPO_ROOT/$f"
-#       log ok "Loaded environment file $f"
-#     # fi
-#   done
-# }
 
 dependency_checks() {
   log info "Checking dependencies…"
@@ -120,17 +110,19 @@ apply_manifests() {
   log ok "Kubernetes manifests applied"
 }
 
-ensure_issuer_certificate() {
-  log info "Ensuring ClusterIssuer $ISSUER_NAME & Certificate $CERT_NAME exist…"
-  if ! kubectl get clusterissuer "$ISSUER_NAME" >/dev/null 2>&1; then
-    run_cmd kubectl apply -f "${REPO_ROOT}/.deploy/k8s/base/cluster-issuer.yaml"
+update_ingress_with_arn() {
+  if [[ -z "${ACM_CERTIFICATE_ARN:-}" ]]; then
+    log warn "ACM_CERTIFICATE_ARN not set. Skipping Ingress certificate ARN update."
+    return
   fi
-  if ! kubectl get certificate "$CERT_NAME" -n "$CERT_NAMESPACE" >/dev/null 2>&1; then
-    run_cmd kubectl apply -f "${REPO_ROOT}/.deploy/k8s/base/certificate.yaml"
+  log info "Updating Ingress with ACM Certificate ARN: ${ACM_CERTIFICATE_ARN}"
+  local ingress_file="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
+  if [[ -f "$ingress_file" ]]; then
+    sed -i "/alb.ingress.kubernetes.io\/certificate-arn:/c\    alb.ingress.kubernetes.io/certificate-arn: ${ACM_CERTIFICATE_ARN}" "$ingress_file"
+    log ok "Ingress certificate ARN updated in ${ingress_file}"
+  else
+    log error "Ingress file not found: ${ingress_file}"
   fi
-  log info "Waiting for Certificate to be Ready…"
-  kubectl wait --for=condition=Ready "certificate/$CERT_NAME" -n "$CERT_NAMESPACE" --timeout=300s
-  log ok "Certificate is Ready ✅"
 }
 
 wait_for_resources() {
@@ -191,11 +183,19 @@ main() {
     run_cmd kubectl create namespace "$NAMESPACE"
   fi
   dependency_checks
+  update_ingress_with_arn
   apply_manifests "$@"
-  ensure_issuer_certificate
   wait_for_resources
   bootstrap_collections
   log ok "🎉 Deployment finished successfully"
+
+  log info "Verifying Qdrant endpoint..."
+  local qdrant_url="https://qdrant.db.admin.oriane.xyz"
+  if curl -s -o /dev/null -w "%{\http_code}" "$qdrant_url" | grep -q "200"; then
+    log ok "Qdrant endpoint $qdrant_url is reachable and returns 200 OK."
+  else
+    log error "Qdrant endpoint $qdrant_url is not reachable or did not return 200 OK."
+  fi
 }
 
 main "$@"
