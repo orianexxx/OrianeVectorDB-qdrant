@@ -223,6 +223,21 @@ main() {
   else
     log error "Qdrant endpoint $qdrant_url is not reachable or did not return 200 OK."
   fi
+
+  # ---------------------------------------------------------------------------
+  # Automated smoke tests (non-interactive dev deployments)
+  # ---------------------------------------------------------------------------
+  if [[ "${NONINTERACTIVE:-0}" == "1" && "${DEPLOY_ENV}" == "dev" ]]; then
+    log info "Running dev smoke tests…"
+    "${REPO_ROOT}/k8s/scripts/dev-smoke-test.sh"
+    local smoke_status=$?
+    if [[ $smoke_status -ne 0 ]]; then
+      log error "Smoke tests failed (exit code $smoke_status). Failing pipeline."
+      exit $smoke_status
+    else
+      log ok "Smoke tests passed ✅"
+    fi
+  fi
 }
 
 main "$@"

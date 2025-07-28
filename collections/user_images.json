@@ -1,6 +1,8 @@
 {
   "collection_name": "user_images",
   "description": "collection of images uploaded by oriane app users for search purposes. Image embeddings are created for this collection.",
+  "shards": 1,
+  "segments": 2,
   "vector_params": {
     "size": 512,
     "distance": "Cosine",

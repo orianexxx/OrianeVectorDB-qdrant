@@ -1,6 +1,8 @@
 {
   "collection_name": "watched_videos",
   "description": "collection of videos extracted from watched videos by the oriane admin app. This collection is used for storing video's platform metadata, .i.e. likes, comments, views, etc. All comments of the videos + its hashtags are converted to embeddings for fast semantic search. For the video, the frames are extracted and stored in the watched_frames collection.",
+  "shards": 2,
+  "segments": 4,
   "vector_params": {
     "size": 512,
     "distance": "Cosine",

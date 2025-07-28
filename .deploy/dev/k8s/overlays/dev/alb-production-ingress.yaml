@@ -14,18 +14,21 @@ metadata:
     alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:509399609859:certificate/a1af971a-e4f3-42b4-a328-36c6c018e524
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS-1-2-2017-01
     alb.ingress.kubernetes.io/ssl-redirect: '443'
+    alb.ingress.kubernetes.io/actions.ssl-redirect: |
+      {"Type": "redirect", "RedirectConfig": {"Protocol": "HTTPS", "Port": "443", "StatusCode": "HTTP_301"}}
     
     # Health Check Configuration
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
     alb.ingress.kubernetes.io/healthcheck-port: '6333'
-    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-path: /status
     alb.ingress.kubernetes.io/healthcheck-interval-seconds: '30'
     alb.ingress.kubernetes.io/healthcheck-timeout-seconds: '5'
     alb.ingress.kubernetes.io/healthy-threshold-count: '2'
     alb.ingress.kubernetes.io/unhealthy-threshold-count: '2'
     
     # Performance and Security
-    alb.ingress.kubernetes.io/backend-protocol: HTTP2
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    alb.ingress.kubernetes.io/backend-protocol-version: HTTP2
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
     alb.ingress.kubernetes.io/target-group-attributes: |
       stickiness.enabled=false,
@@ -55,20 +58,21 @@ spec:
       paths:
       # Dashboard access
       - path: /dashboard
-        pathType: Prefix
+        pathType: Exact
+        backend:
+          service:
+            name: dev-qdrant-service
+            port:
+              number: 6333
+      # Collections endpoint
+      - path: /collections
+        pathType: Exact
         backend:
           service:
             name: dev-qdrant-service
             port:
               number: 6333
       # Dashboard static assets
-      - path: /dashboard/*
-        pathType: ImplementationSpecific
-        backend:
-          service:
-            name: dev-qdrant-service
-            port:
-              number: 6333
       # REST API
       - path: /api
         pathType: Prefix
@@ -79,7 +83,7 @@ spec:
               number: 6333
       # gRPC API
       - path: /grpc
-        pathType: Prefix
+        pathType: Exact
         backend:
           service:
             name: dev-qdrant-service
@@ -134,13 +138,6 @@ spec:
             port:
               number: 6333
       # Catch-all for API endpoints
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: dev-qdrant-service
-            port:
-              number: 6333
 
   
 
@@ -164,7 +161,7 @@ metadata:
     alb.ingress.kubernetes.io/backend-protocol: HTTP
     alb.ingress.kubernetes.io/healthcheck-protocol: HTTP
     alb.ingress.kubernetes.io/healthcheck-port: '6333'
-    alb.ingress.kubernetes.io/healthcheck-path: /
+    alb.ingress.kubernetes.io/healthcheck-path: /status
     alb.ingress.kubernetes.io/subnets: subnet-049b5277041e9bc5d,subnet-0a7566c72481f41fa
     alb.ingress.kubernetes.io/security-groups: sg-07badc3fb8d20e0d4
     

@@ -53,8 +53,11 @@ def create_collection_from_config(client, config, force_recreate=False):
     collection_name = config["collection_name"]
     vector_params = config["vector_params"]
     payload_indexes = config.get("payload_indexes", [])
+    shards = config.get("shards", 1)
+    segments = config.get("segments", 1)
     
     print(f"\n📦 Processing collection: {collection_name}")
+    print(f"   Configuration: {shards} shards, {segments} segments")
     
     # Check if collection exists
     try:
@@ -91,14 +94,20 @@ def create_collection_from_config(client, config, force_recreate=False):
                 size=vector_params["size"],
                 distance=distance_enum,
             ),
+            shard_number=shards,
+            replication_factor=1,  # Default replication factor
         )
-        print(f"   Collection '{collection_name}' created successfully.")
+        print(f"   Collection '{collection_name}' created successfully with {shards} shards.")
         
     except Exception as e:
         print(f"❌ Error creating collection '{collection_name}': {e}")
         return
     
     # Create payload indexes
+    create_payload_indexes(client, collection_name, payload_indexes)
+
+def create_payload_indexes(client, collection_name, payload_indexes):
+    """Create payload indexes for a collection."""
     try:
         info = client.get_collection(collection_name=collection_name)
         existing_indexes = info.payload_schema.keys()

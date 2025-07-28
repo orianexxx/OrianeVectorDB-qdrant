@@ -8,6 +8,10 @@ spec:
     spec:
       containers:
       - name: qdrant
+        # Restrict REST endpoints to /api prefix
+        env:
+        - name: QDRANT__SERVICE__REST_URI_PATH_PREFIX
+          value: "/api"
         resources:
           requests:
             cpu: 250m
@@ -15,3 +19,19 @@ spec:
           limits:
             cpu: 500m
             memory: 1Gi
+        # Adjust probes to new base path
+        livenessProbe:
+          httpGet:
+            path: /api
+            port: 6333
+            scheme: HTTP
+        readinessProbe:
+          httpGet:
+            path: /api
+            port: 6333
+            scheme: HTTP
+        startupProbe:
+          httpGet:
+            path: /api
+            port: 6333
+            scheme: HTTP

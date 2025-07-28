@@ -1,6 +1,8 @@
 {
   "collection_name": "user_videos",
   "description": "collection of videos uploaded by oriane app users for search purposes. No embeddings are created for this collection, instead, the frames are stored in the user_frames collection.",
+  "shards": 1,
+  "segments": 2,
   "vector_params": {
     "size": 512,
     "distance": "Cosine",

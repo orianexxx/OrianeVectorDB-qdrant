@@ -1,6 +1,8 @@
 {
   "collection_name": "watched_frames",
   "description": "collection of frames extracted from videos extracted from watched videos by the oriane admin app. Framees embeddings are created for this collection.",
+  "shards": 4,
+  "segments": 8,
   "vector_params": {
     "size": 512,
     "distance": "Cosine",

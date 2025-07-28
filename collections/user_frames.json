@@ -1,6 +1,8 @@
 {
   "collection_name": "user_frames",
   "description": "collection of frames extracted from videos uploaded by oriane app users for search purposes. Framees embeddings are created for this collection.",
+  "shards": 1,
+  "segments": 2,
   "vector_params": {
     "size": 512,
     "distance": "Cosine",

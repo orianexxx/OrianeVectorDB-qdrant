@@ -132,3 +132,14 @@ kubectl logs -n oriane-system -l app=oriane-vectordb -f
 # Run performance tests
 ./k8s/scripts/run-performance-tests.sh --type benchmark
 ```
+
+## Development
+
+```bash
+# One-line dev deployment
+NONINTERACTIVE=1 ./cli.sh --env=dev
+```
+
+## Contributors
+
+Contributors: Alex Colls
