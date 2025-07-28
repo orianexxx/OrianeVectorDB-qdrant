@@ -121,6 +121,8 @@ load_env_files() {
 
 # -------------------- Mandatory variable enforcement -------------------
 ensure_mandatory_vars() {
+  # Skip strict prod variable parity when deploying dev environment non-interactively
+  [[ "$DEPLOY_ENV" == "dev" ]] && return
   local prod_dir="$SCRIPT_DIR/.deploy/prod"
   shopt -s nullglob
   local prod_files=("$prod_dir"/.env*)
@@ -132,7 +134,7 @@ mapfile -t mandatory_keys < <(grep -h -E '^[A-Z0-9_]+=' "${prod_files[@]}" | sed
 
   local -a missing=()
   for key in "${mandatory_keys[@]}"; do
-    [[ -z "${!key:-}" ]] && missing+=("$key")
+[[ -z ${!key+x} ]] && missing+=("$key")
   done
 
   (( ${#missing[@]} == 0 )) && return
@@ -243,8 +245,8 @@ ok "Selected env: $DEPLOY_ENV"
 
 for k in $(collect_keys); do ask "$k" "${!k:-}"; done
 
-# Skip certificate prompts in non-interactive or dev mode
-  if [[ $INTERACTIVE -eq 0 ]]; then
+# Only prompt for certificate management in interactive *production* deployments
+if [[ $INTERACTIVE -eq 1 && "$DEPLOY_ENV" == "prod" ]]; then
   handle_certificate
 else
   warn "Skipping certificate prompt (INTERACTIVE=$INTERACTIVE, DEPLOY_ENV=$DEPLOY_ENV)"
