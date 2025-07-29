@@ -31,7 +31,7 @@ git clone https://github.com/your-org/OrianeVectorDB-qdrant.git
 cd OrianeVectorDB-qdrant
 
 # Deploy to development environment
-kubectl apply -k k8s/overlays/dev/
+kubectl apply -k .deploy/k8s/overlays/dev/
 
 # Access via port-forward
 kubectl port-forward -n oriane-dev svc/dev-qdrant-service 6333:6333
@@ -41,13 +41,13 @@ kubectl port-forward -n oriane-dev svc/dev-qdrant-service 6333:6333
 
 ```bash
 # Deploy to production environment
-kubectl apply -k k8s/overlays/prod/
+kubectl apply -k .deploy/k8s/overlays/prod/
 
 # Verify deployment
 kubectl get pods -n oriane-system -l app=oriane-vectordb
 ```
 
-#### 3. Local Kind Cluster
+<!-- Removed outdated Kind cluster scripts section -->
 
 ```bash
 # Setup local Kind cluster with optimized configuration
@@ -58,7 +58,7 @@ kubectl get pods -n oriane-system -l app=oriane-vectordb
 ./k8s/scripts/test-qdrant.sh
 ```
 
-### Access the Service
+## Access the Service
 
 #### Local (port-forward)
 
@@ -76,7 +76,9 @@ kubectl get pods -n oriane-system -l app=oriane-vectordb
 - **Prometheus**: `https://qdrant.db.admin.oriane.xyz/prometheus`
 - **Status**: `https://qdrant.db.admin.oriane.xyz/status`
 
-## Documentation
+## Further Documentation
+
+See `.deploy/README.md` for complete deployment, scaling, and troubleshooting guides specific to the current Kustomize-based layout.
 
 - **[Deployment Guide](DEPLOYMENT.md)** - Complete deployment instructions
 - **[Scaling Guide](SCALING.md)** - Performance tuning and scaling
@@ -93,7 +95,7 @@ The repository now ships with a lightweight development overlay located at `/hom
 - 256 Mi memory / 100 m CPU per pod
 - 5 Gi persistent volume claim
 
-Environment variables reside in `/home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/env/dev/` and are split into the same files as production:
+Environment variables reside in `.deploy/env/dev/` and are split into the same files as production:
 
 - `.env` – shared defaults
 - `.env.k8s` – Kubernetes-specific settings
@@ -102,7 +104,7 @@ Environment variables reside in `/home/quantium/labs/oriane/OrianeVectorDB-qdran
 Apply the development overlay with:
 
 ```bash
-kubectl apply -k /home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/k8s/overlays/dev
+kubectl apply -k .deploy/k8s/overlays/dev
 ```
 
 ## Architecture
@@ -134,7 +136,17 @@ kubectl apply -k /home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/k8s/ov
 - **P95 Latency**: <20ms for search operations
 - **Storage**: Up to 10M+ vectors per node
 
-## Quick Commands
+### Render Manifests (dry-run)
+
+```bash
+# Development overlay
+kustomize build .deploy/k8s/overlays/dev
+
+# Production overlay
+kustomize build .deploy/k8s/overlays/prod
+```
+
+<!-- Removed Quick Commands section referencing legacy scripts -->
 
 ```bash
 # Scale deployment
@@ -147,10 +159,8 @@ kubectl exec -n oriane-system qdrant-0 -- curl -s localhost:6333/cluster
 kubectl logs -n oriane-system -l app=oriane-vectordb -f
 
 # Backup data
-./k8s/scripts/backup-qdrant.sh --bucket my-backups
 
 # Run performance tests
-./k8s/scripts/run-performance-tests.sh --type benchmark
 ```
 
 ## Development
