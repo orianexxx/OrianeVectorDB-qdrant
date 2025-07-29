@@ -107,19 +107,11 @@ spec:
             cpu: "2"
             ephemeral-storage: "20Gi"
         # Environment variables from ConfigMap and Secrets
-        env:
-        - name: QDRANT__SERVICE__HOST
-          value: "0.0.0.0"
-        - name: QDRANT__SERVICE__HTTP_PORT
-          value: "6333"
-        - name: QDRANT__SERVICE__GRPC_PORT
-          value: "6334"
-        - name: QDRANT__STORAGE__STORAGE_PATH
-          value: "/qdrant/storage"
-        - name: QDRANT__LOG_LEVEL
-          value: "INFO"
-        - name: QDRANT__SERVICE__ENABLE_CORS
-          value: "true"
+        envFrom:
+        - configMapRef:
+            name: qdrant-env
+        - secretRef:
+            name: qdrant-env
         # Volume mounts
         volumeMounts:
         - name: qdrant-storage

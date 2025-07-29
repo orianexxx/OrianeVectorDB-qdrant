@@ -85,6 +85,26 @@ kubectl get pods -n oriane-system -l app=oriane-vectordb
 - **[Monitoring](k8s/monitoring/README.md)** - Monitoring and alerting setup
 - **[Security](k8s/base/SECURITY.md)** - Security configuration details
 
+## Development Overlay
+
+The repository now ships with a lightweight development overlay located at `/home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/k8s/overlays/dev`. It is tuned for local clusters with:
+
+- 1 replica
+- 256 Mi memory / 100 m CPU per pod
+- 5 Gi persistent volume claim
+
+Environment variables reside in `/home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/env/dev/` and are split into the same files as production:
+
+- `.env` – shared defaults
+- `.env.k8s` – Kubernetes-specific settings
+- `.env.eks` – AWS-specific settings
+
+Apply the development overlay with:
+
+```bash
+kubectl apply -k /home/quantium/labs/oriane/OrianeVectorDB-qdrant/.deploy/k8s/overlays/dev
+```
+
 ## Architecture
 
 ```

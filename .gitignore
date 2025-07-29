@@ -99,7 +99,7 @@ yarn-error.log*
 .dockerignore
 docker-compose.override.yml
 
-# Terraform (if used)
+# Terraform
 *.tfstate
 *.tfstate.*
 .terraform/
@@ -110,7 +110,6 @@ docker-compose.override.yml
 
 # Local development files
 local/
-dev/
 test-data/
 
 # Performance test results

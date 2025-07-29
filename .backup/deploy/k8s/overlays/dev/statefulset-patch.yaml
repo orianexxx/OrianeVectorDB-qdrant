@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+spec:
+  replicas: 1
+  template:
+    spec:
+      # Remove anti-affinity rules for single replica
+      affinity: {}
+      containers:
+      - name: qdrant
+        # Reduced resource requests for development
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "0.5"
+            ephemeral-storage: "5Gi"
+          limits:
+            memory: "1Gi"
+            cpu: "0.5"
+            ephemeral-storage: "10Gi"
+        # Development environment variables
+        env:
+        - name: QDRANT__LOG_LEVEL
+          value: "DEBUG"
+        - name: QDRANT__CLUSTER__ENABLED
+          value: "false"  # Disable clustering for single replica
+  volumeClaimTemplates:
+  - metadata:
+      name: qdrant-storage
+    spec:
+      storageClassName: qdrant-fast-ssd-generic  # Use generic storage for dev
+      resources:
+        requests:
+          storage: 20Gi  # Smaller storage for development

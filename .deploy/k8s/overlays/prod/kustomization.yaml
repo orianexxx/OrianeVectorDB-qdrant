@@ -43,6 +43,20 @@ replicas:
   - name: qdrant
     count: 5
 
+configMapGenerator:
+  - name: qdrant-env
+    files:
+      - ../../../env/prod/.env.k8s
+    options:
+      disableNameSuffixHash: true
+secretGenerator:
+  - name: qdrant-env
+    files:
+      - ../../../env/prod/.env.eks
+    type: Opaque
+    options:
+      disableNameSuffixHash: true
+
 images:
   - name: qdrant/qdrant
     newTag: v1.15.1

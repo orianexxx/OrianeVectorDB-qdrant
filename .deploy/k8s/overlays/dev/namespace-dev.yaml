@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: oriane-dev
+  labels:
+    environment: dev
+    pod-security.kubernetes.io/enforce: baseline
+

@@ -4,6 +4,8 @@ kind: Kustomization
 resources:
   # Core Qdrant resources (excluding cert-manager and traefik dependencies)
   - configmap.yaml
+  - config/env-configmap.yaml
+  - secret/env-secret.yaml
   - hpa.yaml
   - networkpolicy.yaml
   - pdb.yaml

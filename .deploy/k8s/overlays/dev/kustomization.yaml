@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namePrefix: dev-
+namespace: oriane-dev
+
+resources:
+  - ../../base
+
+patches:
+  - path: namespace-dev.yaml
+    target:
+      kind: Namespace
+      name: oriane-dev
+  - path: statefulset-patch.yaml
+    target:
+      kind: StatefulSet
+      name: qdrant
+
+labels:
+  - pairs:
+      environment: dev
+
+replicas:
+  - name: qdrant
+    count: 1
+
