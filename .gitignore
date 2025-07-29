@@ -49,7 +49,7 @@ MANIFEST
 
 # Virtual environments
 venv/
-env/
+# env/
 ENV/
 env.bak/
 venv.bak/
