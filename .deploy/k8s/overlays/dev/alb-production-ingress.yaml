@@ -11,7 +11,7 @@ metadata:
     alb.ingress.kubernetes.io/load-balancer-name: qdrant-dev-alb
     
     # SSL Configuration
-    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:509399609859:certificate/a1af971a-e4f3-42b4-a328-36c6c018e524
+    alb.ingress.kubernetes.io/certificate-arn: {{ACM_CERT_ARN}}
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS-1-2-2017-01
     alb.ingress.kubernetes.io/ssl-redirect: '443'
     alb.ingress.kubernetes.io/actions.ssl-redirect: |

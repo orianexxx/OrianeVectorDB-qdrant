@@ -27,12 +27,14 @@ replicas:
 
 configMapGenerator:
   - name: qdrant-env
+    behavior: replace
     files:
       - ../../../env/dev/.env.k8s
     options:
       disableNameSuffixHash: true
 secretGenerator:
   - name: qdrant-env
+    behavior: replace
     files:
       - ../../../env/dev/.env.eks
     type: Opaque

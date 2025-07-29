@@ -29,6 +29,15 @@ labels:
 namePrefix: ""
 nameSuffix: ""
 
+secretGenerator:
+  - name: qdrant-secrets
+    behavior: merge
+    literals:
+      - qdrant-api-key=$(QDRANT_API_KEY)
+    type: Opaque
+    options:
+      disableNameSuffixHash: true
+
 images:
   - name: qdrant/qdrant
     newTag: v1.15.1

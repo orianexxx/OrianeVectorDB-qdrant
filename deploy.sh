@@ -36,11 +36,17 @@ if [[ -z "${DEPLOY_ENV:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Ensure environment variables are available when deploy.sh is executed
-# directly (e.g. outside cli.sh). We *only* source files located under the
-# environment-specific directory to avoid the former root-level .env leakage.
+# Resolve all paths based on the new repository layout
 # ---------------------------------------------------------------------------
-ENV_DIR="${REPO_ROOT}/.deploy/${DEPLOY_ENV}"
+# 1. DEPLOY_ENV_PATH → absolute path to the folder holding *.env files for the
+#    current environment (required by downstream scripts such as cli.sh).
+# 2. ENV_DIR (legacy name) kept for backwards-compatibility.
+# 3. OVERLAY_PATH → absolute path to kustomize overlay for the selected env.
+# ---------------------------------------------------------------------------
+ENV_DIR="${REPO_ROOT}/.deploy/env/${DEPLOY_ENV}"
+# Export canonical variable so that any child processes (or manual invocations
+# of deploy.sh) can rely on it even when cli.sh has not been used.
+export DEPLOY_ENV_PATH="$(realpath "$ENV_DIR")"
 if [[ -z "${CLI_SH_ENV_LOADED:-}" ]]; then
   if [[ -d "$ENV_DIR" ]]; then
     log info "Sourcing env files from $ENV_DIR…"
@@ -56,12 +62,18 @@ if [[ -z "${CLI_SH_ENV_LOADED:-}" ]]; then
     log warn "Environment directory $ENV_DIR not found – proceeding with defaults."
   fi
 fi
-OVERLAY_PATH="${REPO_ROOT}/.deploy/${DEPLOY_ENV}/k8s/overlays/${DEPLOY_ENV}"
+OVERLAY_PATH="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}" # absolute path, required for kubectl -k
 NAMESPACE="${QDRANT_NAMESPACE:-qdrant-${DEPLOY_ENV}}"
 CERT_NAMESPACE="cert-manager"
 CERT_NAME="${CERT_NAME:-qdrant-tls}"
 ISSUER_NAME="${ISSUER_NAME:-letsencrypt-prod}"
-: "${INGRESS_HOST:=qdrant.db.admin.oriane.xyz}"
+if [[ -z "${INGRESS_HOST:-}" ]]; then
+  if [[ "${DEPLOY_ENV}" == "dev" ]]; then
+    INGRESS_HOST="dev.qdrant.db.admin.oriane.xyz"
+  else
+    INGRESS_HOST="qdrant.db.admin.oriane.xyz"
+  fi
+fi
 DOMAIN="${INGRESS_HOST}"
 COLLECTION_DIR="${REPO_ROOT}/collections"
 INGRESS_NAME="qdrant-ingress"  # adjust if different
@@ -114,12 +126,9 @@ cmd_exists() { command -v "$1" >/dev/null 2>&1; }
 dependency_checks() {
   log info "Checking dependencies…"
   local missing=()
-  for bin in kubectl jq curl; do
+  for bin in kubectl jq curl kustomize; do
     cmd_exists "$bin" || missing+=("$bin")
   done
-  if ! cmd_exists kustomize; then
-    log warn "kustomize not found – will use 'kubectl apply -k' fallback"
-  fi
   if (( ${#missing[@]} > 0 )); then
     log error "Missing dependencies: ${missing[*]}"
     exit 1
@@ -129,11 +138,8 @@ dependency_checks() {
 
 apply_manifests() {
   log info "Applying ${DEPLOY_ENV} overlay (${OVERLAY_PATH})…"
-  if cmd_exists kustomize; then
-    run_cmd kustomize build "$OVERLAY_PATH" | run_cmd kubectl apply -f -
-  else
-    run_cmd kubectl apply -k "$OVERLAY_PATH"
-  fi
+  # Use kustomize binary with relaxed load restrictor to allow env file inclusion outside overlay dir
+  run_cmd kustomize build --load-restrictor=LoadRestrictionsNone "$OVERLAY_PATH" | run_cmd kubectl apply -f -
   # extra manifests (yaml/ yml) passed as CLI args
   for extra in "$@"; do
     log info "Applying extra manifest $extra…"
@@ -148,7 +154,7 @@ update_ingress_with_arn() {
     return
   fi
   log info "Updating Ingress with ACM Certificate ARN: ${ACM_CERTIFICATE_ARN}"
-  local ingress_file="${REPO_ROOT}/.deploy/${DEPLOY_ENV}/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
+local ingress_file="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}/alb-production-ingress.yaml"
   if [[ -f "$ingress_file" ]]; then
     sed -i "/alb.ingress.kubernetes.io\/certificate-arn:/c\    alb.ingress.kubernetes.io/certificate-arn: ${ACM_CERTIFICATE_ARN}" "$ingress_file"
     log ok "Ingress certificate ARN updated in ${ingress_file}"

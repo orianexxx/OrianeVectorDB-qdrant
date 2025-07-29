@@ -57,7 +57,7 @@ fi
 
 # Export DEPLOY_ENV and resolve absolute path with rule k2jdbMmuARe5Fw0rlSs84S
 export DEPLOY_ENV
-export DEPLOY_ENV_PATH=$(realpath "$SCRIPT_DIR/.deploy/$DEPLOY_ENV")
+export DEPLOY_ENV_PATH=$(realpath "$SCRIPT_DIR/.deploy/env/$DEPLOY_ENV")
 
 
 # -------------------- Load env files -----------------------
@@ -71,7 +71,7 @@ export DEPLOY_ENV_PATH=$(realpath "$SCRIPT_DIR/.deploy/$DEPLOY_ENV")
 #   4. Ordering ensures that files located inside the env directory are loaded
 #      last so that they override variables coming from root-level files.
 load_env_files() {
-  local env_dir="$SCRIPT_DIR/.deploy/$DEPLOY_ENV"
+  local env_dir="$SCRIPT_DIR/.deploy/env/$DEPLOY_ENV"
   local repo_root="$SCRIPT_DIR"
   local -a expected=(".env" ".env.eks" ".env.k8s")
   local -a missing=()
@@ -123,7 +123,7 @@ load_env_files() {
 ensure_mandatory_vars() {
   # Skip strict prod variable parity when deploying dev environment non-interactively
   [[ "$DEPLOY_ENV" == "dev" ]] && return
-  local prod_dir="$SCRIPT_DIR/.deploy/prod"
+  local prod_dir="$SCRIPT_DIR/.deploy/env/prod"
   shopt -s nullglob
   local prod_files=("$prod_dir"/.env*)
   shopt -u nullglob
@@ -147,7 +147,7 @@ mapfile -t mandatory_keys < <(grep -h -E '^[A-Z0-9_]+=' "${prod_files[@]}" | sed
       export "$key"="$val"
     done
   else
-    err "Missing mandatory env vars: ${missing[*]}. Please add them to .deploy/dev/.env* before retrying."
+err "Missing mandatory env vars: ${missing[*]}. Please add them to .deploy/env/dev/.env* before retrying."
   fi
 }
 
