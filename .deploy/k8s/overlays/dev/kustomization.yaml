@@ -25,3 +25,17 @@ replicas:
   - name: qdrant
     count: 1
 
+configMapGenerator:
+  - name: qdrant-env
+    files:
+      - ../../../env/dev/.env.k8s
+    options:
+      disableNameSuffixHash: true
+secretGenerator:
+  - name: qdrant-env
+    files:
+      - ../../../env/dev/.env.eks
+    type: Opaque
+    options:
+      disableNameSuffixHash: true
+

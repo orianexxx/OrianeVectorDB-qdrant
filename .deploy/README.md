@@ -106,6 +106,16 @@ sudo ./install.sh
 kubectl cluster-info
 ```
 
+### Render Manifests (dry-run)
+
+```bash
+# Development overlay
+kustomize build .deploy/k8s/overlays/dev
+
+# Production overlay
+kustomize build .deploy/k8s/overlays/prod
+```
+
 ### Development Deployment
 
 ```bash
@@ -132,11 +142,9 @@ kubectl get services -n qdrant-prod
 
 ### Environment Variables
 
-Key environment variables are configured in the base StatefulSet:
-
-- `QDRANT__SERVICE__REST_URI_PATH_PREFIX`: API path prefix
-- `QDRANT__LOG_LEVEL`: Logging level
-- `QDRANT__CLUSTER__ENABLED`: Cluster mode
+Key environment variables are sourced from the environment-specific `.env` files located under `./env/`.
+These files are turned into a ConfigMap **qdrant-env** and a Secret **qdrant-env** by the `configMapGenerator` and `secretGenerator` blocks in each overlay’s `kustomization.yaml`.
+The StatefulSet then imports them via `envFrom`, so you only need to edit the corresponding `.env` files per environment.
 
 ### Secrets
 
@@ -257,5 +265,5 @@ For deployment issues:
 
 1. Check pod logs and events
 2. Verify secrets and configmaps
-3. Test kustomize builds: `kustomize build k8s/overlays/dev/`
+3. Test Kustomize builds: `kustomize build .deploy/k8s/overlays/dev` `kustomize build .deploy/k8s/overlays/prod`
 4. Review network policies and RBAC
