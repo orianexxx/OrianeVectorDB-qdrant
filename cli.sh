@@ -156,6 +156,120 @@ err "Missing mandatory env vars: ${missing[*]}. Please add them to .deploy/env/d
 load_env_files
 ensure_mandatory_vars
 
+# -------------------- EKS Cluster Creation -------------------
+create_new_eks_cluster() {
+  log "Creating a new EKS cluster..."
+  
+  # Prompt for cluster name
+  printf "%bEnter cluster name [eksctl-oriane-vectordb-${DEPLOY_ENV}]: %b" "$BLUE" "$NC"
+  read -r cluster_name_input || true
+  local cluster_name="${cluster_name_input:-eksctl-oriane-vectordb-${DEPLOY_ENV}}"
+  
+  # Check if eksctl is available for easier cluster creation
+  if command -v eksctl &>/dev/null; then
+    log "Using eksctl to create cluster..."
+    eksctl create cluster \
+      --name "$cluster_name" \
+      --region "${AWS_DEFAULT_REGION:-us-east-1}" \
+      --nodegroup-name standard-workers \
+      --node-type t3.medium \
+      --nodes 2 \
+      --nodes-min 1 \
+      --nodes-max 4 \
+      --managed
+  else
+    warn "eksctl not found. Please install eksctl for easier cluster creation."
+    warn "Visit: https://eksctl.io/introduction/#installation"
+    err "Cannot create cluster without eksctl. Please install it and try again."
+  fi
+  
+  export EKS_CLUSTER_NAME="$cluster_name"
+  ok "EKS cluster created: $EKS_CLUSTER_NAME"
+}
+
+# -------------------- EKS Cluster Selection -------------------
+handle_eks_cluster() {
+  log "Checking available EKS clusters..."
+  
+  # Get list of EKS clusters
+  local clusters_json
+  clusters_json=$(aws eks list-clusters --query 'clusters' --output json 2>/dev/null || echo '[]')
+  
+  if [[ "$clusters_json" == "[]" || -z "$clusters_json" ]]; then
+    warn "No EKS clusters found in the current AWS account/region."
+    if [[ $INTERACTIVE -eq 1 ]]; then
+      printf "%bWould you like to create a new EKS cluster? (y/N): %b" "$BLUE" "$NC"
+      read -r create_choice || true
+      if [[ "$create_choice" =~ ^[Yy] ]]; then
+        create_new_eks_cluster
+      else
+        err "No EKS cluster available. Please create one before proceeding."
+      fi
+    else
+      err "No EKS clusters found. Please create one before proceeding."
+    fi
+  fi
+  
+  # Parse clusters into array  
+  mapfile -t clusters < <(echo "$clusters_json" | jq -r '.[]')
+  
+  if [[ ${#clusters[@]} -gt 0 ]]; then
+    # Clusters exist - let user choose or create new
+    if [[ $INTERACTIVE -eq 1 ]]; then
+      log "Found ${#clusters[@]} EKS cluster(s):"
+      for i in "${!clusters[@]}"; do
+        printf "  %d) %s\n" $((i+1)) "${clusters[$i]}"
+      done
+      printf "  %d) Create new cluster\n" $((${#clusters[@]}+1))
+      printf "%bSelect option (1-$((${#clusters[@]}+1))): %b" "$BLUE" "$NC"
+      read -r cluster_choice || true
+      
+      # Validate choice
+      if [[ ! "$cluster_choice" =~ ^[0-9]+$ ]] || (( cluster_choice < 1 || cluster_choice > $((${#clusters[@]}+1)) )); then
+        err "Invalid selection. Please choose a number between 1 and $((${#clusters[@]}+1))."
+      fi
+      
+      if (( cluster_choice <= ${#clusters[@]} )); then
+        export EKS_CLUSTER_NAME="${clusters[$((cluster_choice-1))]}"
+        ok "Selected EKS cluster: $EKS_CLUSTER_NAME"
+      else
+        create_new_eks_cluster
+      fi
+    else
+      # Non-interactive - use first cluster or from env
+      if [[ -n "${EKS_CLUSTER_NAME:-}" ]]; then
+        # Verify the cluster exists
+        if printf '%s\n' "${clusters[@]}" | grep -q "^${EKS_CLUSTER_NAME}$"; then
+          ok "Using EKS cluster from environment: $EKS_CLUSTER_NAME"
+        else
+          err "EKS cluster '$EKS_CLUSTER_NAME' not found. Available: ${clusters[*]}"
+        fi
+      else
+        export EKS_CLUSTER_NAME="${clusters[0]}"
+        warn "Multiple clusters found. Using first: $EKS_CLUSTER_NAME"
+      fi
+    fi
+  fi
+  
+  # Update kubeconfig for selected cluster
+  log "Updating kubeconfig for cluster: $EKS_CLUSTER_NAME"
+  if ! aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --alias "$EKS_CLUSTER_NAME"; then
+    err "Failed to update kubeconfig for cluster $EKS_CLUSTER_NAME"
+  fi
+  ok "Kubeconfig updated successfully"
+  
+  # Verify connection
+  log "Verifying cluster connection..."
+  if kubectl cluster-info &>/dev/null; then
+    ok "Successfully connected to EKS cluster"
+  else
+    err "Failed to connect to EKS cluster. Please check your AWS credentials and permissions."
+  fi
+}
+
+# Call EKS cluster handler early, right after env loading
+handle_eks_cluster
+
 # -------------------- Certificate Management -------------------
 handle_certificate() {
   local cert_choice_raw
@@ -257,4 +371,13 @@ go="y"
 [[ "${1:-}" == "--no-deploy" ]] && { log "--no-deploy flag set, exiting."; exit 0; }
 
 export CLI_SH_ENV_LOADED=1
-exec "$SCRIPT_DIR/deploy.sh" "$@"
+# Filter out arguments consumed by cli.sh so they are not treated as manifest paths by deploy.sh
+clean_args=()
+for arg in "$@"; do
+  # Exclude any double-dash flag (e.g., --env=dev, --apply, --no-deploy, etc.)
+  if [[ "$arg" == --* ]]; then
+    continue
+  fi
+  clean_args+=("$arg")
+done
+exec "$SCRIPT_DIR/deploy.sh" "${clean_args[@]}"

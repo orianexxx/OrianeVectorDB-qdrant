@@ -9,6 +9,7 @@ namespace: qdrant-prod
 resources:
   # Use base directory instead of individual files
   - ../../base
+  - alb-production-ingress.yaml
 
 patches:
   # Namespace patch for privileged pod security
@@ -34,6 +35,16 @@ patches:
     target:
       kind: HorizontalPodAutoscaler
       name: qdrant-hpa
+  # NetworkPolicy patch for production restrictions
+  - path: networkpolicy-patch.yaml
+    target:
+      kind: NetworkPolicy
+      name: qdrant-network-policy-prod
+  # StorageClass patch for performance storage
+  - path: storageclass-patch.yaml
+    target:
+      kind: StorageClass
+      name: qdrant-fast-ssd-encrypted
 
 labels:
   - pairs:

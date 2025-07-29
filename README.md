@@ -58,6 +58,24 @@ kubectl get pods -n oriane-system -l app=oriane-vectordb
 ./k8s/scripts/test-qdrant.sh
 ```
 
+#### Migration (0.9.x → 0.9.10)
+
+> **Why?** The 0.9.10 release introduces a streamlined script layout, revamped secret management, and a new production host name. Follow the steps below when upgrading an existing deployment.
+
+1. **Scripts** – Replace any direct calls to legacy shell helpers (`setup-kind.sh`, `deploy-local.sh`, `test-qdrant.sh`, etc.) with the new unified `./cli.sh` interface.  All previous functionality is available through sub-commands (run `./cli.sh --help`).
+2. **Secrets** – Kubernetes Secrets are now generated from the consolidated `.deploy/env/**` files.  Remove any pre-existing `k8s/secrets/*.yaml` from your cluster or overlays to prevent drift.
+3. **Ingress Host** – The production host moved to `qdrant.db.admin.oriane.xyz`.  Update:
+   - DNS A/AAAA records or CNAME
+   - TLS certificates/Issuer configuration
+   - Client applications pointing to the old host
+4. **Helm/CRDs** – No changes required; chart values remain backward-compatible.
+
+After applying the updates, run a rolling restart to pick up the new configuration:
+
+```bash
+kubectl rollout restart statefulset/qdrant -n oriane-system
+```
+
 ## Access the Service
 
 #### Local (port-forward)

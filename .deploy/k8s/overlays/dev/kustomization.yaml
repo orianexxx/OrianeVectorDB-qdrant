@@ -2,20 +2,37 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 namePrefix: dev-
-namespace: oriane-dev
+namespace: qdrant-dev
 
 resources:
   - ../../base
+  - alb-production-ingress.yaml
 
 patches:
+  - path: secret-tls-patch.yaml
+    target:
+      kind: Secret
+      name: qdrant-tls
   - path: namespace-dev.yaml
     target:
       kind: Namespace
-      name: oriane-dev
+      name: qdrant-dev
   - path: statefulset-patch.yaml
     target:
       kind: StatefulSet
       name: qdrant
+  - path: hpa-patch.yaml
+    target:
+      kind: HorizontalPodAutoscaler
+      name: qdrant-hpa
+  - path: pdb-patch.yaml
+    target:
+      kind: PodDisruptionBudget
+      name: qdrant-pdb
+  - path: networkpolicy-patch.yaml
+    target:
+      kind: NetworkPolicy
+      name: qdrant-network-policy-dev
 
 labels:
   - pairs:

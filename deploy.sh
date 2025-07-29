@@ -164,8 +164,11 @@ local ingress_file="${REPO_ROOT}/.deploy/k8s/overlays/${DEPLOY_ENV}/alb-producti
 }
 
 wait_for_resources() {
-  log info "Waiting for StatefulSet qdrant to be ready…"
-  kubectl rollout status statefulset/qdrant -n "$NAMESPACE" --timeout="$TIMEOUT"
+  log info "Waiting for StatefulSet to be ready…"
+  # In dev, statefulset has dev- prefix
+  local ss_name="qdrant"
+  [[ "$DEPLOY_ENV" == "dev" ]] && ss_name="dev-qdrant"
+  kubectl rollout status statefulset/$ss_name -n "$NAMESPACE" --timeout="$TIMEOUT"
   log ok "StatefulSet ready"
 
   log info "Waiting for all pods in $NAMESPACE…"
