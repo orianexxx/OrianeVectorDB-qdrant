@@ -28,7 +28,6 @@ data:
         default_segment_number: 4
         max_segment_size: 200000
         flush_interval_sec: 30
-        indexing_threshold: 10000
     web_ui:
       enabled: true
     telemetry:

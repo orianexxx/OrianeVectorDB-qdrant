@@ -236,7 +236,7 @@ handle_eks_cluster() {
         create_new_eks_cluster
       fi
     else
-      # Non-interactive - use first cluster or from env
+      # Non-interactive - use cluster from env
       if [[ -n "${EKS_CLUSTER_NAME:-}" ]]; then
         # Verify the cluster exists
         if printf '%s\n' "${clusters[@]}" | grep -q "^${EKS_CLUSTER_NAME}$"; then
@@ -245,8 +245,7 @@ handle_eks_cluster() {
           err "EKS cluster '$EKS_CLUSTER_NAME' not found. Available: ${clusters[*]}"
         fi
       else
-        export EKS_CLUSTER_NAME="${clusters[0]}"
-        warn "Multiple clusters found. Using first: $EKS_CLUSTER_NAME"
+        err "EKS_CLUSTER_NAME is not set. Please set it in the environment."
       fi
     fi
   fi
