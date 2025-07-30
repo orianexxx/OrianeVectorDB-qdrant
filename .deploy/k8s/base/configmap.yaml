@@ -22,12 +22,6 @@ data:
       wal:
         wal_capacity_mb: 128
         wal_segments_ahead: 0
-      optimizers:
-        deleted_threshold: 0.2
-        vacuum_min_vector_number: 1000
-        default_segment_number: 4
-        max_segment_size: 200000
-        flush_interval_sec: 30
     web_ui:
       enabled: true
     telemetry:
